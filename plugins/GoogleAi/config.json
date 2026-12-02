@@ -1,0 +1,136 @@
+{
+  "name": "Google AI 助手",
+  "code": "google_ai",
+  "type": "feature",
+  "version": "1.0.0",
+  "description": "为用户面板接入 Google Gemini API（支持 Google AI Studio API Key 与 Vertex AI 服务账号）",
+  "author": "MailCraft",
+  "config": {
+    "enabled": {
+      "type": "boolean",
+      "default": true,
+      "label": "启用 AI 助手",
+      "description": "开启后将在用户面板显示 Google AI 助手入口"
+    },
+    "provider": {
+      "type": "string",
+      "default": "ai_studio",
+      "label": "接入模式 (ai_studio / vertex_ai)",
+      "description": "ai_studio 使用 Gemini API Key；vertex_ai 使用 GCP 服务账号 JSON"
+    },
+    "api_key": {
+      "type": "string",
+      "default": "",
+      "label": "Gemini API Key (ai_studio)",
+      "description": "在 Google AI Studio 创建的 API Key"
+    },
+    "api_base_url": {
+      "type": "string",
+      "default": "https://generativelanguage.googleapis.com",
+      "label": "API 基础地址（可选反代）",
+      "description": "默认 https://generativelanguage.googleapis.com，如服务器无法直连可填反代地址"
+    },
+    "gcp_service_account_json": {
+      "type": "text",
+      "default": "",
+      "label": "GCP 服务账号 JSON (vertex_ai)",
+      "description": "粘贴从 GCP IAM 下载的 Service Account JSON 密钥全文"
+    },
+    "gcp_project_id": {
+      "type": "string",
+      "default": "",
+      "label": "GCP Project ID (vertex_ai，留空自动从 JSON 读取)",
+      "description": "覆盖服务账号 JSON 中的 project_id"
+    },
+    "gcp_location": {
+      "type": "string",
+      "default": "global",
+      "label": "GCP Location (vertex_ai，如 global / us-central1)",
+      "description": "Vertex AI 模型区域，推荐使用 global 或 us-central1"
+    },
+    "model": {
+      "type": "string",
+      "default": "gemini-2.5-flash",
+      "label": "默认模型",
+      "description": "例如 gemini-2.5-flash、gemini-2.5-pro 或 gemini-2.0-flash"
+    },
+    "assistant_name": {
+      "type": "string",
+      "default": "Google AI 助手",
+      "label": "助手名称",
+      "description": "显示在面板按钮与对话标题栏的助手名称"
+    },
+    "welcome_message": {
+      "type": "text",
+      "default": "你好！我是 Google AI 助手，可以为你解答面板使用、客户端配置、节点选择或日常各类问题。请问有什么可以帮到你？",
+      "label": "欢迎语",
+      "description": "新对话开始时展示的欢迎语"
+    },
+    "quick_prompts": {
+      "type": "text",
+      "default": "如何导入订阅到我的设备？\n哪个节点延迟更低、更稳定？\n套餐流量和重置规则是什么？\n帮我写一段简单的代码",
+      "label": "快捷提问示例（每行一条）",
+      "description": "空对话界面展示的一键快捷提问标签"
+    },
+    "system_prompt": {
+      "type": "text",
+      "default": "你是当前服务面板的专属 AI 助手，请使用简洁、专业、友善的中文回答用户问题。涉及面板使用、客户端配置或节点问题时，请结合已知上下文给出清晰可执行的步骤；不要编造不存在的密码、订阅链接或隐藏配置。",
+      "label": "系统提示词",
+      "description": "控制 AI 回复风格与职责的系统指令"
+    },
+    "include_user_context": {
+      "type": "boolean",
+      "default": true,
+      "label": "注入当前用户基础信息上下文",
+      "description": "向模型提供当前套餐、流量余量、到期时间及可用节点数量（不含密码与订阅链接）"
+    },
+    "include_knowledge_context": {
+      "type": "boolean",
+      "default": true,
+      "label": "注入站点已发布使用文档摘要",
+      "description": "自动读取已显示的使用文档摘要作为参考上下文"
+    },
+    "max_history_turns": {
+      "type": "number",
+      "default": 12,
+      "label": "单次对话保留历史消息条数",
+      "description": "每次请求携带的最近对话消息条数（1-30）"
+    },
+    "max_output_tokens": {
+      "type": "number",
+      "default": 2048,
+      "label": "最大输出 Token 数",
+      "description": "限制单次回复最大生成 Token 数（128-8192）"
+    },
+    "rate_limit_per_minute": {
+      "type": "number",
+      "default": 15,
+      "label": "单用户每分钟提问次数限制",
+      "description": "防止恶意刷接口的单用户每分钟最大提问次数"
+    },
+    "require_active_plan": {
+      "type": "boolean",
+      "default": true,
+      "label": "仅限有效订阅用户使用",
+      "description": "开启后仅允许持有未过期且有剩余流量套餐的用户使用 AI 助手（防止免费注册白嫖反代）"
+    },
+    "daily_limit_per_user": {
+      "type": "number",
+      "default": 60,
+      "label": "单用户每日提问次数上限",
+      "description": "单个用户每天最多允许提问的次数（1-1000）"
+    },
+    "daily_token_budget_per_user": {
+      "type": "number",
+      "default": 80000,
+      "label": "单用户每日总 Token 预算上限",
+      "description": "单个用户每天消耗的总 Token 熔断阈值（1000-2000000）"
+    },
+    "max_input_chars": {
+      "type": "number",
+      "default": 2000,
+      "label": "单次提问最大字符数",
+      "description": "限制单次输入最大字符数（200-8000）"
+    }
+  }
+}

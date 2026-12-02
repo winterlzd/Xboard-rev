@@ -1,0 +1,8 @@
+{
+  "name": "流量重置卡",
+  "code": "reset_card",
+  "type": "feature",
+  "version": "1.0.0",
+  "description": "为用户提供流量重置卡（支持有效期管理与防误触展开使用），并在管理面板提供一键发放重置卡入口",
+  "author": "MailCraft"
+}

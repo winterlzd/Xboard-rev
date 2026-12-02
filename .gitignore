@@ -1,0 +1,39 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Databases & dumps
+*.sqlite
+*.sqlite3
+*.sqlite-shm
+*.sqlite-wal
+*.db
+*.sql
+*.sql.gz
+.docker/.data/
+
+# Keys & certificates
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+storage/keys/
+
+# Logs, caches & runtime storage
+storage/logs/
+storage/framework/
+storage/app/
+!storage/theme/
+
+# Dependencies & build artifacts
+vendor/
+node_modules/
+
+# OS & editor junk
+.DS_Store
+._*
+*.bak
+*.swp
+*.tmp

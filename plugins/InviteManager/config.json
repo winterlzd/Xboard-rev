@@ -1,0 +1,16 @@
+{
+  "name": "邀请码与链接管理",
+  "code": "invite_manager",
+  "type": "feature",
+  "version": "1.0.0",
+  "description": "在管理面板提供邀请码与注册邀请链接的生成、复制、状态切换与清理管理按钮",
+  "author": "MailCraft",
+  "config": {
+    "disable_user_generate": {
+      "type": "boolean",
+      "label": "禁止普通用户自行生成邀请码",
+      "default": true,
+      "description": "开启后，仅允许管理员在管理面板生成邀请码"
+    }
+  }
+}

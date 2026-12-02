@@ -1,0 +1,46 @@
+{
+  "name": "MailCraft",
+  "description": "仿邮件安全通知卡片风格主题 · 原生支持浅色/深色模式自动适配与手动切换",
+  "version": "1.0.0",
+  "images": "",
+  "configs": [
+    {
+      "label": "默认外观模式",
+      "placeholder": "请选择默认深浅色策略",
+      "field_name": "default_color_mode",
+      "field_type": "select",
+      "select_options": {
+        "auto": "跟随系统 (prefers-color-scheme)",
+        "light": "默认浅色",
+        "dark": "默认深色"
+      },
+      "default_value": "auto"
+    },
+    {
+      "label": "顶部强调渐变色",
+      "placeholder": "请选择卡片顶部装饰条配色",
+      "field_name": "accent_preset",
+      "field_type": "select",
+      "select_options": {
+        "ocean": "经典邮件蓝青 (#2563eb → #06b6d4)",
+        "indigo": "深邃靛蓝 (#4f46e5 → #2563eb)",
+        "emerald": "极光翠绿 (#059669 → #06b6d4)"
+      },
+      "default_value": "ocean"
+    },
+    {
+      "label": "登录页安全提示文案",
+      "placeholder": "留空则显示默认安全提示",
+      "field_name": "security_tip",
+      "field_type": "input",
+      "default_value": "请妥善保管您的账号凭据与订阅链接，切勿向他人泄露或公开分享。"
+    },
+    {
+      "label": "自定义页脚 HTML",
+      "placeholder": "可嵌入在线客服脚本或统计代码",
+      "field_name": "custom_html",
+      "field_type": "textarea",
+      "default_value": ""
+    }
+  ]
+}

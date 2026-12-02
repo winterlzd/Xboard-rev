@@ -1,0 +1,8 @@
+{
+  "name": "Node Telemetry",
+  "code": "node_telemetry",
+  "type": "feature",
+  "version": "1.0.0",
+  "description": "向用户面板安全提供节点实时在线人数、CPU/内存负载及历史折线图数据",
+  "author": "MailCraft"
+}

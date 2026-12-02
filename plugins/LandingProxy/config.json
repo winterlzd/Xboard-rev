@@ -1,0 +1,9 @@
+{
+  "name": "落地代理管理",
+  "code": "landing_proxy",
+  "type": "feature",
+  "version": "1.0.0",
+  "description": "在管理面板管理外部固定账密 SOCKS5 / HTTP 落地节点并分配权限组，供链式代理画布作为出口落地并自动注入订阅",
+  "author": "MailCraft",
+  "config": {}
+}

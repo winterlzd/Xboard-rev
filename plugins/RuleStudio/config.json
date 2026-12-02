@@ -1,0 +1,8 @@
+{
+  "name": "Rule Studio & Cyber Suite",
+  "code": "rule_studio",
+  "type": "feature",
+  "version": "1.0.0",
+  "description": "积木式云端分流编排器、可视化链式代理拼接、子订阅令牌管理与赛博出行月度报告",
+  "author": "MailCraft"
+}

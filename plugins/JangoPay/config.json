@@ -1,0 +1,28 @@
+{
+  "name": "JangoPay",
+  "code": "jango_pay",
+  "type": "payment",
+  "version": "1.0.0",
+  "description": "JangoPay USDT / USDC 稳定币支付插件（官方 API + RSA-OAEP-SHA256 / AES-256-GCM Webhook 验签）",
+  "author": "JangoPay Integration",
+  "config": {
+    "enabled": {
+      "type": "boolean",
+      "label": "启用支付方式",
+      "default": true,
+      "description": "是否在后台可用支付方式列表中注册 JangoPay"
+    },
+    "display_name": {
+      "type": "string",
+      "label": "默认显示名称",
+      "default": "JangoPay",
+      "description": "在后台网关列表中显示的名称"
+    },
+    "icon": {
+      "type": "string",
+      "label": "默认图标",
+      "default": "💲",
+      "description": "支付方式默认图标"
+    }
+  }
+}

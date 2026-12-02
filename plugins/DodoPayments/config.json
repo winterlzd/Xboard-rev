@@ -1,0 +1,28 @@
+{
+  "name": "DodoPayments",
+  "code": "dodo_payments",
+  "type": "payment",
+  "version": "1.0.0",
+  "description": "Dodo Payments 全球收款插件（支持信用卡/借记卡、Apple Pay、Google Pay、PayPal、Alipay、WeChat Pay 等多支付方式选择与 Standard Webhooks 验签）",
+  "author": "DodoPayments Integration",
+  "config": {
+    "enabled": {
+      "type": "boolean",
+      "label": "启用支付方式",
+      "default": true,
+      "description": "是否在后台可用支付方式列表中注册 DodoPayments"
+    },
+    "display_name": {
+      "type": "string",
+      "label": "默认显示名称",
+      "default": "DodoPayments",
+      "description": "在后台网关列表中显示的名称"
+    },
+    "icon": {
+      "type": "string",
+      "label": "默认图标",
+      "default": "💳",
+      "description": "支付方式默认图标"
+    }
+  }
+}
