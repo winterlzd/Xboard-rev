@@ -2,7 +2,7 @@
 
 **简体中文** | [English](./README.en.md) | [日本語](./README.ja.md) | [Русский](./README.ru.md) | [العربية](./README.ar.md)
 
-基于上游 [cedar2025/Xboard](https://github.com/cedar2025/Xboard)（`compose` 部署方式）深度定制的发行版，集成 8 个自研扩展插件（`plugins/`）、`MailCraft` 原生用户面板主题（`storage/theme/MailCraft/`）、Docker Compose 安全/性能调优配置以及 Nginx 反向代理与安全模板（`deploy/nginx/`）。
+基于上游 [cedar2025/Xboard](https://github.com/cedar2025/Xboard)（`compose` 部署方式）深度定制的发行版，集成 9 个自研扩展插件（`plugins/`）、`LiquidGlass` 与 `MailCraft` 原生用户面板主题（`storage/theme/`）、Docker Compose 安全/性能调优配置以及 Nginx 反向代理与安全模板（`deploy/nginx/`）。
 
 > **说明**：本仓库仅包含魔改扩展层、编排模板、`.env.example` 与部署配置；Xboard 核心运行环境由上游容器镜像 `ghcr.io/cedar2025/xboard:latest` 提供。
 
@@ -35,7 +35,7 @@ curl -fsSL https://raw.githubusercontent.com/winterlzd/Xboard-rev/main/deploy/in
 
 ### 2. 自定义扩展插件（`plugins/`）
 
-全部 8 个插件均为未加密 PHP 与原生 JS 实现，通过 `./plugins:/www/plugins` 自动加载：
+全部 9 个插件均为未加密 PHP 与原生 JS 实现，通过 `./plugins:/www/plugins` 自动加载：
 
 | 插件目录 | 插件标识 | 类型 | 功能说明 |
 | :--- | :--- | :--- | :--- |
@@ -45,12 +45,14 @@ curl -fsSL https://raw.githubusercontent.com/winterlzd/Xboard-rev/main/deploy/in
 | **NodeTelemetry** | `node_telemetry` | `feature` | 节点在线状态/CPU/内存/三网延迟探测遥测（`mc_stat_user_archive`、`mc_node_health_slots`、`mc_node_latency_log`）、GeoIP 地图接口以及 WebAuthn/Passkey 无密码登录与管理（`mc_user_passkeys`）。 |
 | **ResetCard** | `reset_card` | `feature` | 用户流量重置卡功能与后台发放/撤销管理（`assets/admin-reset-card.js`、`mc_reset_cards`、`mc_reset_card_grants`、`mc_user_reset_anchors`）。 |
 | **RuleStudio** | `rule_studio` | `feature` | 面向 Clash Meta / Sing-Box 的云端分流规则编排器、可视化链式代理构建（`mc_chain_virtual_users`）、子订阅令牌（`mc_sub_tokens`）与月度网络报告（`mc_cyber_reports`、`mc_user_region_traffic`、`mc_user_rule_studio`）。 |
+| **UserWallpaper** | `user_wallpaper` | `feature` | 允许用户在个人中心设置仅对当前账号生效的自定义壁纸外链（`mc_user_wallpaper` 表，仅保存链接而不存储图片文件）。 |
 | **DodoPayments** | `dodo_payments` | `payment` | Dodo Payments 结账会话、可选支付方式选择器（`selector` / `hosted`）、Standard Webhooks（`whsec_...`）HMAC-SHA256 验签、账本表（`dodo_xboard_sessions`、`dodo_xboard_products`、`dodo_xboard_webhook_events`）及对账命令 `php artisan dodopay:reconcile`。 |
 | **JangoPay** | `jango_pay` | `payment` | JangoPay USDT/USDC 稳定币支付网关，支持 RSA-OAEP-SHA256 + AES-256-GCM 回调解密与验签、账本表（`jp_xboard_invoices`、`jp_xboard_webhook_events`）及对账命令 `php artisan jangopay:reconcile`。 |
 
-### 3. 自定义用户面板主题（`storage/theme/MailCraft/`）
+### 3. 自定义用户面板主题（`storage/theme/`）
 
-- **MailCraft**：手写无构建依赖的原生 JS/CSS/Blade 单页主题（包含 `config.json`、`dashboard.blade.php`、`assets/app.js`、`assets/bg-map.js`、`assets/qrcode.js`、`assets/style.css`），通过 `./storage/theme:/www/storage/theme` 挂载。
+- **LiquidGlass**（`storage/theme/LiquidGlass/`）：iOS 26 / macOS Tahoe 液态玻璃风格 SPA 主题（`config.json`、`dashboard.blade.php`、`assets/glisse.css`、`assets/glisse-runtime.js`、`assets/app.js`、`assets/bg-map.js`、`assets/qrcode.js`、`assets/style.css`），支持深浅色自适应、强调色预设与个人中心壁纸外链（配合 `UserWallpaper` 插件）。
+- **MailCraft**（`storage/theme/MailCraft/`）：手写无构建依赖的原生 JS/CSS/Blade 单页主题（包含 `config.json`、`dashboard.blade.php`、`assets/app.js`、`assets/bg-map.js`、`assets/qrcode.js`、`assets/style.css`），均通过 `./storage/theme:/www/storage/theme` 挂载。
 
 ### 4. 宿主机 Nginx 模板（`deploy/nginx/`）
 
@@ -76,5 +78,5 @@ curl -fsSL https://raw.githubusercontent.com/winterlzd/Xboard-rev/main/deploy/in
    - 在 Xboard 后台 → 支付配置填入 Dodo API Key 与 Standard Webhooks 签名密钥（`whsec_...`），并在 Dodo 后台将回调地址指向 `https://<你的域名>/api/v1/guest/payment/notify/DodoPayments/<uuid>`。详见 [plugins/DodoPayments/README.md](./plugins/DodoPayments/README.md)。
 5. **WebAuthn RP ID / Origin 与 CORS（`NodeTelemetry`）**：
    - 在 **后台 → 系统设置 → 站点网址（`app_url`）** 中填写完整 `https://<你的域名>`。`NodeTelemetry` 会自动从 `app_url` 提取 `cors.allowed_origins` 与 WebAuthn RP ID（`WebAuthnService::resolveRpId`），若未设置则回退到当前请求 Host 或 `example.com`。
-6. **主题客户端下载链接（`MailCraft`）**：
-   - 如需托管自有客户端安装包，请更新 `storage/theme/MailCraft/assets/app.js` 中的占位下载链接（`https://downloads.example.com/...`、`https://pan.example.com/...`）。
+6. **主题客户端下载链接（`LiquidGlass` / `MailCraft`）**：
+   - 如需托管自有客户端安装包，请更新 `storage/theme/LiquidGlass/assets/app.js` 与 `storage/theme/MailCraft/assets/app.js` 中的占位下载链接（`https://downloads.example.com/...`、`https://pan.example.com/...`）。

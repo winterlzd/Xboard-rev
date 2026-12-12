@@ -2,7 +2,7 @@
 
 [简体中文](./README.md) | [English](./README.en.md) | **日本語** | [Русский](./README.ru.md) | [العربية](./README.ar.md)
 
-上流の [cedar2025/Xboard](https://github.com/cedar2025/Xboard)（`compose` デプロイ方式）をベースにしたカスタムディストリビューションです。8 つの独自プラグイン（`plugins/`）、`MailCraft` ユーザーパネルテーマ（`storage/theme/MailCraft/`）、Docker Compose のセキュリティ・パフォーマンス調整、および Nginx リバースプロキシ／セキュリティテンプレート（`deploy/nginx/`）を含みます。
+上流の [cedar2025/Xboard](https://github.com/cedar2025/Xboard)（`compose` デプロイ方式）をベースにしたカスタムディストリビューションです。9 つの独自プラグイン（`plugins/`）、`LiquidGlass` および `MailCraft` ユーザーパネルテーマ（`storage/theme/`）、Docker Compose のセキュリティ・パフォーマンス調整、および Nginx リバースプロキシ／セキュリティテンプレート（`deploy/nginx/`）を含みます。
 
 > **注記**：本リポジトリにはカスタマイズ層、Compose テンプレート、`.env.example`、およびデプロイ設定のみが含まれます。Xboard 本体のランタイムは上流コンテナイメージ `ghcr.io/cedar2025/xboard:latest` から提供されます。
 
@@ -35,7 +35,7 @@ curl -fsSL https://raw.githubusercontent.com/winterlzd/Xboard-rev/main/deploy/in
 
 ### 2. カスタムプラグイン（`plugins/`）
 
-8 つのプラグインはすべて難読化なしの PHP + バニラ JS で実装され、`./plugins:/www/plugins` により自動読み込みされます：
+9 つのプラグインはすべて難読化なしの PHP + バニラ JS で実装され、`./plugins:/www/plugins` により自動読み込みされます：
 
 | プラグイン | 識別子 | 種別 | 概要 |
 | :--- | :--- | :--- | :--- |
@@ -45,12 +45,14 @@ curl -fsSL https://raw.githubusercontent.com/winterlzd/Xboard-rev/main/deploy/in
 | **NodeTelemetry** | `node_telemetry` | `feature` | ノードのオンライン状態／CPU／メモリ／3キャリア遅延計測テレメトリ（`mc_stat_user_archive`、`mc_node_health_slots`、`mc_node_latency_log`）、GeoIP・マップ API、および WebAuthn/Passkey ログイン・管理（`mc_user_passkeys`）。 |
 | **ResetCard** | `reset_card` | `feature` | ユーザー向けトラフィックリセットカードと管理者の付与／取消 UI（`assets/admin-reset-card.js`、`mc_reset_cards`、`mc_reset_card_grants`、`mc_user_reset_anchors`）。 |
 | **RuleStudio** | `rule_studio` | `feature` | Clash Meta / Sing-Box 向けクラウドルーティングルールエディタ、ビジュアルチェーンプロキシビルダー（`mc_chain_virtual_users`）、サブスクリプショントークン（`mc_sub_tokens`）、月次レポート（`mc_cyber_reports`、`mc_user_region_traffic`、`mc_user_rule_studio`）。 |
+| **UserWallpaper** | `user_wallpaper` | `feature` | ユーザーごとに有効なカスタム壁紙の外部 URL をマイページから設定できる機能（`mc_user_wallpaper` テーブル。画像ファイル自体は保存せず URL のみを保持）。 |
 | **DodoPayments** | `dodo_payments` | `payment` | Dodo Payments チェックアウトセッション、決済手段セレクター（`selector` / `hosted`）、Standard Webhooks（`whsec_...`）HMAC-SHA256 署名検証、台帳テーブル（`dodo_xboard_sessions`、`dodo_xboard_products`、`dodo_xboard_webhook_events`）、および `php artisan dodopay:reconcile`。 |
 | **JangoPay** | `jango_pay` | `payment` | JangoPay USDT/USDC ステーブルコイン決済ゲートウェイ。RSA-OAEP-SHA256 + AES-256-GCM Webhook 復号・検証、台帳テーブル（`jp_xboard_invoices`、`jp_xboard_webhook_events`）、および `php artisan jangopay:reconcile` を提供。 |
 
-### 3. カスタムユーザーパネルテーマ（`storage/theme/MailCraft/`）
+### 3. カスタムユーザーパネルテーマ（`storage/theme/`）
 
-- **MailCraft**：ビルド不要の手書きバニラ JS/CSS/Blade SPA テーマ（`config.json`、`dashboard.blade.php`、`assets/app.js`、`assets/bg-map.js`、`assets/qrcode.js`、`assets/style.css`）。`./storage/theme:/www/storage/theme` にマウントされます。
+- **LiquidGlass**（`storage/theme/LiquidGlass/`）：iOS 26 / macOS Tahoe 風リキッドグラス SPA テーマ（`config.json`、`dashboard.blade.php`、`assets/glisse.css`、`assets/glisse-runtime.js`、`assets/app.js`、`assets/bg-map.js`、`assets/qrcode.js`、`assets/style.css`）。外観モード自動切替、アクセントカラープリセット、およびユーザー別壁紙 URL（`UserWallpaper` 連携）に対応。
+- **MailCraft**（`storage/theme/MailCraft/`）：ビルド不要の手書きバニラ JS/CSS/Blade SPA テーマ（`config.json`、`dashboard.blade.php`、`assets/app.js`、`assets/bg-map.js`、`assets/qrcode.js`、`assets/style.css`）。いずれも `./storage/theme:/www/storage/theme` にマウントされます。
 
 ### 4. ホスト Nginx テンプレート（`deploy/nginx/`）
 
@@ -76,5 +78,5 @@ curl -fsSL https://raw.githubusercontent.com/winterlzd/Xboard-rev/main/deploy/in
    - Xboard 管理画面 → 決済設定に Dodo API キーと Standard Webhooks 署名シークレット（`whsec_...`）を設定し、Dodo 側の Webhook 送信先を `https://<your-domain>/api/v1/guest/payment/notify/DodoPayments/<uuid>` に指定してください。詳細は [plugins/DodoPayments/README.md](./plugins/DodoPayments/README.md) を参照してください。
 5. **WebAuthn RP ID / Origin と CORS（`NodeTelemetry`）**：
    - **管理画面 → システム設定 → サイト URL（`app_url`）** に公開 URL `https://<your-domain>` を設定してください。`NodeTelemetry` は `app_url` から `cors.allowed_origins` と WebAuthn RP ID（`WebAuthnService::resolveRpId`）を自動導出します（未設定時はリクエスト Host または `example.com` にフォールバックします）。
-6. **テーマ内のクライアントダウンロードリンク（`MailCraft`）**：
-   - 独自のクライアント配布バイナリをホストする場合は、`storage/theme/MailCraft/assets/app.js` 内のプレースホルダー URL（`https://downloads.example.com/...`、`https://pan.example.com/...`）を更新してください。
+6. **テーマ内のクライアントダウンロードリンク（`LiquidGlass` / `MailCraft`）**：
+   - 独自のクライアント配布バイナリをホストする場合は、`storage/theme/LiquidGlass/assets/app.js` および `storage/theme/MailCraft/assets/app.js` 内のプレースホルダー URL（`https://downloads.example.com/...`、`https://pan.example.com/...`）を更新してください。

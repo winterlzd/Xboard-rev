@@ -2,7 +2,7 @@
 
 [简体中文](./README.md) | **English** | [日本語](./README.ja.md) | [Русский](./README.ru.md) | [العربية](./README.ar.md)
 
-A customized [cedar2025/Xboard](https://github.com/cedar2025/Xboard) (`compose` deployment) distribution featuring 8 custom plugins (`plugins/`), the `MailCraft` user panel theme (`storage/theme/MailCraft/`), Docker Compose hardening/performance adjustments, and Nginx reverse-proxy & security templates (`deploy/nginx/`).
+A customized [cedar2025/Xboard](https://github.com/cedar2025/Xboard) (`compose` deployment) distribution featuring 9 custom plugins (`plugins/`), the `LiquidGlass` & `MailCraft` user panel themes (`storage/theme/`), Docker Compose hardening/performance adjustments, and Nginx reverse-proxy & security templates (`deploy/nginx/`).
 
 > **Note:** This repository contains only the customization layer, compose templates, `.env.example`, and deployment configs — core Xboard runtime files are provided by the upstream `ghcr.io/cedar2025/xboard:latest` container image.
 
@@ -35,7 +35,7 @@ curl -fsSL https://raw.githubusercontent.com/winterlzd/Xboard-rev/main/deploy/in
 
 ### 2. Custom Plugins (`plugins/`)
 
-All 8 plugins are unencrypted PHP + vanilla JS extensions auto-loaded via `./plugins:/www/plugins`:
+All 9 plugins are unencrypted PHP + vanilla JS extensions auto-loaded via `./plugins:/www/plugins`:
 
 | Plugin | Code | Type | Summary |
 | :--- | :--- | :--- | :--- |
@@ -45,12 +45,14 @@ All 8 plugins are unencrypted PHP + vanilla JS extensions auto-loaded via `./plu
 | **NodeTelemetry** | `node_telemetry` | `feature` | Node online/CPU/RAM/latency telemetry & 3-carrier latency probing (`mc_stat_user_archive`, `mc_node_health_slots`, `mc_node_latency_log`), GeoIP/map endpoints, and WebAuthn/Passkey login & management (`mc_user_passkeys`). |
 | **ResetCard** | `reset_card` | `feature` | Traffic reset cards for users and admin grant/revoke management (`assets/admin-reset-card.js`, `mc_reset_cards`, `mc_reset_card_grants`, `mc_user_reset_anchors`). |
 | **RuleStudio** | `rule_studio` | `feature` | Cloud routing rule composer for Clash Meta / Sing-Box, visual chained-proxy builder (`mc_chain_virtual_users`), sub-tokens (`mc_sub_tokens`), and monthly cyber reports (`mc_cyber_reports`, `mc_user_region_traffic`, `mc_user_rule_studio`). |
+| **UserWallpaper** | `user_wallpaper` | `feature` | Allows users to set a per-account custom wallpaper URL in their profile (`mc_user_wallpaper` table; stores only the external URL, never image files). |
 | **DodoPayments** | `dodo_payments` | `payment` | Dodo Payments checkout sessions, optional payment-method selector (`selector` / `hosted`), Standard Webhooks (`whsec_...`) HMAC-SHA256 verification, ledger tables (`dodo_xboard_sessions`, `dodo_xboard_products`, `dodo_xboard_webhook_events`), and `php artisan dodopay:reconcile`. |
 | **JangoPay** | `jango_pay` | `payment` | JangoPay USDT/USDC stablecoin gateway with RSA-OAEP-SHA256 + AES-256-GCM webhook decryption/verification, ledger tables (`jp_xboard_invoices`, `jp_xboard_webhook_events`), and `php artisan jangopay:reconcile`. |
 
-### 3. Custom User Panel Theme (`storage/theme/MailCraft/`)
+### 3. Custom User Panel Themes (`storage/theme/`)
 
-- **MailCraft**: Handwritten vanilla JS/CSS/Blade SPA (`config.json`, `dashboard.blade.php`, `assets/app.js`, `assets/bg-map.js`, `assets/qrcode.js`, `assets/style.css`) mounted at `./storage/theme:/www/storage/theme`.
+- **LiquidGlass** (`storage/theme/LiquidGlass/`): iOS 26 / macOS Tahoe liquid-glass SPA theme (`config.json`, `dashboard.blade.php`, `assets/glisse.css`, `assets/glisse-runtime.js`, `assets/app.js`, `assets/bg-map.js`, `assets/qrcode.js`, `assets/style.css`) with adaptive color modes, accent presets, and per-user wallpaper URL support (paired with `UserWallpaper`).
+- **MailCraft** (`storage/theme/MailCraft/`): Handwritten vanilla JS/CSS/Blade SPA (`config.json`, `dashboard.blade.php`, `assets/app.js`, `assets/bg-map.js`, `assets/qrcode.js`, `assets/style.css`), both mounted at `./storage/theme:/www/storage/theme`.
 
 ### 4. Host Nginx Templates (`deploy/nginx/`)
 
@@ -76,5 +78,5 @@ This repository has been sanitized for public distribution (no secrets, real IPs
    - Configure your Dodo API Key and Standard Webhooks signing secret (`whsec_...`) in Xboard Admin → Payment Settings, and point your Dodo webhook endpoint to `https://<your-domain>/api/v1/guest/payment/notify/DodoPayments/<uuid>`. See [plugins/DodoPayments/README.md](./plugins/DodoPayments/README.md).
 5. **WebAuthn RP ID / Origin & CORS (`NodeTelemetry`)**:
    - Set **Admin → System Settings → Site URL (`app_url`)** to your public `https://<your-domain>` URL. `NodeTelemetry` derives both `cors.allowed_origins` and the WebAuthn Relying Party ID (`WebAuthnService::resolveRpId`) from `app_url` (falling back to the request host, or `example.com` if neither is valid).
-6. **Theme Client Download Links (`MailCraft`)**:
-   - Update placeholder download/mirror URLs (`https://downloads.example.com/...`, `https://pan.example.com/...`) in `storage/theme/MailCraft/assets/app.js` if you host your own client binaries.
+6. **Theme Client Download Links (`LiquidGlass` / `MailCraft`)**:
+   - Update placeholder download/mirror URLs (`https://downloads.example.com/...`, `https://pan.example.com/...`) in `storage/theme/LiquidGlass/assets/app.js` and `storage/theme/MailCraft/assets/app.js` if you host your own client binaries.

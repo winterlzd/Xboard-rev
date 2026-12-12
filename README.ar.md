@@ -2,7 +2,7 @@
 
 [简体中文](./README.md) | [English](./README.en.md) | [日本語](./README.ja.md) | [Русский](./README.ru.md) | **العربية**
 
-توزيعة مخصّصة مبنية على [cedar2025/Xboard](https://github.com/cedar2025/Xboard) (نشر `compose`)، تضم 8 إضافات مخصّصة (`plugins/`)، وقالب لوحة المستخدم `MailCraft` (`storage/theme/MailCraft/`)، وتعديلات الأمان والأداء في Docker Compose، وقوالب الوكيل العكسي والحماية لخادم Nginx (`deploy/nginx/`).
+توزيعة مخصّصة مبنية على [cedar2025/Xboard](https://github.com/cedar2025/Xboard) (نشر `compose`)، تضم 9 إضافات مخصّصة (`plugins/`)، وقوالب لوحة المستخدم `LiquidGlass` و`MailCraft` (`storage/theme/`)، وتعديلات الأمان والأداء في Docker Compose، وقوالب الوكيل العكسي والحماية لخادم Nginx (`deploy/nginx/`).
 
 > **ملاحظة:** يحتوي هذا المستودع على طبقة التخصيص وقوالب Compose وملف `.env.example` وإعدادات النشر فقط؛ أمّا ملفات تشغيل Xboard الأساسية فتُجلب من صورة الحاوية الرسمية `ghcr.io/cedar2025/xboard:latest`.
 
@@ -35,7 +35,7 @@ curl -fsSL https://raw.githubusercontent.com/winterlzd/Xboard-rev/main/deploy/in
 
 ### 2. الإضافات المخصّصة (`plugins/`)
 
-جميع الإضافات الثماني مكتوبة بلغة PHP غير مشفّرة وJS قياسي، وتُحمَّل تلقائيًا عبر `./plugins:/www/plugins`:
+جميع الإضافات التسع مكتوبة بلغة PHP غير مشفّرة وJS قياسي، وتُحمَّل تلقائيًا عبر `./plugins:/www/plugins`:
 
 | الإضافة | المعرّف | النوع | الملخّص |
 | :--- | :--- | :--- | :--- |
@@ -45,12 +45,14 @@ curl -fsSL https://raw.githubusercontent.com/winterlzd/Xboard-rev/main/deploy/in
 | **NodeTelemetry** | `node_telemetry` | `feature` | قياس حالة العقدة والمعالج والذاكرة وزمن الاستجابة لثلاث شبكات (`mc_stat_user_archive`، `mc_node_health_slots`، `mc_node_latency_log`)، ونقاط نهاية GeoIP/الخريطة، وتسجيل الدخول وإدارته عبر WebAuthn/Passkey (`mc_user_passkeys`). |
 | **ResetCard** | `reset_card` | `feature` | بطاقات إعادة تعيين حصة البيانات للمستخدمين وإدارة المنح/الإلغاء للمشرف (`assets/admin-reset-card.js`، `mc_reset_cards`، `mc_reset_card_grants`، `mc_user_reset_anchors`). |
 | **RuleStudio** | `rule_studio` | `feature` | منشئ قواعد التوجيه السحابية لـ Clash Meta / Sing-Box، وباني البروكسي المتسلسل المرئي (`mc_chain_virtual_users`)، ورموز الاشتراكات الفرعية (`mc_sub_tokens`)، والتقارير الشهرية (`mc_cyber_reports`، `mc_user_region_traffic`، `mc_user_rule_studio`). |
+| **UserWallpaper** | `user_wallpaper` | `feature` | يتيح للمستخدم تعيين رابط خلفية خارجي مخصّص لحسابه من الملف الشخصي (جدول `mc_user_wallpaper`؛ يحفظ الرابط فقط دون تخزين الصور على الخادم). |
 | **DodoPayments** | `dodo_payments` | `payment` | جلسات دفع Dodo Payments، ومحدّد وسيلة الدفع (`selector` / `hosted`)، والتحقق من تواقيع Standard Webhooks (`whsec_...`) عبر HMAC-SHA256، وجداول السجلات (`dodo_xboard_sessions`، `dodo_xboard_products`، `dodo_xboard_webhook_events`)، وأمر `php artisan dodopay:reconcile`. |
 | **JangoPay** | `jango_pay` | `payment` | بوابة عملات مستقرة USDT/USDC مع فك تشفير وتحقق إشعارات Webhook عبر RSA-OAEP-SHA256 + AES-256-GCM، وجداول السجلات (`jp_xboard_invoices`، `jp_xboard_webhook_events`)، وأمر `php artisan jangopay:reconcile`. |
 
-### 3. قالب لوحة المستخدم المخصّص (`storage/theme/MailCraft/`)
+### 3. قوالب لوحة المستخدم المخصّصة (`storage/theme/`)
 
-- **MailCraft**: تطبيق SPA مكتوب يدويًا بـ JS/CSS/Blade بدون أدوات بناء (`config.json`، `dashboard.blade.php`، `assets/app.js`، `assets/bg-map.js`، `assets/qrcode.js`، `assets/style.css`) ومربوط على `./storage/theme:/www/storage/theme`.
+- **LiquidGlass** (`storage/theme/LiquidGlass/`): قالب SPA بنمط الزجاج السائل لـ iOS 26 / macOS Tahoe (`config.json`، `dashboard.blade.php`، `assets/glisse.css`، `assets/glisse-runtime.js`، `assets/app.js`، `assets/bg-map.js`، `assets/qrcode.js`، `assets/style.css`) مع وضع ألوان تكيفي وألوان تمييز مسبقة ودعم رابط الخلفية المخصّصة (بالتكامل مع `UserWallpaper`).
+- **MailCraft** (`storage/theme/MailCraft/`): تطبيق SPA مكتوب يدويًا بـ JS/CSS/Blade بدون أدوات بناء (`config.json`، `dashboard.blade.php`، `assets/app.js`، `assets/bg-map.js`، `assets/qrcode.js`، `assets/style.css`) ومربوطان على `./storage/theme:/www/storage/theme`.
 
 ### 4. قوالب Nginx للمضيف (`deploy/nginx/`)
 
@@ -76,5 +78,5 @@ curl -fsSL https://raw.githubusercontent.com/winterlzd/Xboard-rev/main/deploy/in
    - أضف مفتاح Dodo API وسر توقيع Standard Webhooks (`whsec_...`) في إعدادات الدفع بلوحة Xboard، ووجّه عنوان Webhook في Dodo إلى `https://<your-domain>/api/v1/guest/payment/notify/DodoPayments/<uuid>`. راجع [plugins/DodoPayments/README.md](./plugins/DodoPayments/README.md).
 5. **WebAuthn RP ID / Origin وCORS (`NodeTelemetry`)**:
    - اضبط **لوحة الإدارة ← إعدادات النظام ← رابط الموقع (`app_url`)** على `https://<your-domain>`. تستخرج `NodeTelemetry` كلاً من `cors.allowed_origins` و`WebAuthn RP ID` (`WebAuthnService::resolveRpId`) تلقائيًا من `app_url` (مع الرجوع إلى Host الطلب أو `example.com` عند عدم صلاحيتهما).
-6. **روابط تنزيل التطبيقات في القالب (`MailCraft`)**:
-   - إذا كنت تستضيف ملفات العملاء الخاصة بك، فحدّث الروابط الوهمية (`https://downloads.example.com/...` و`https://pan.example.com/...`) داخل `storage/theme/MailCraft/assets/app.js`.
+6. **روابط تنزيل التطبيقات في القوالب (`LiquidGlass` / `MailCraft`)**:
+   - إذا كنت تستضيف ملفات العملاء الخاصة بك، فحدّث الروابط الوهمية (`https://downloads.example.com/...` و`https://pan.example.com/...`) داخل `storage/theme/LiquidGlass/assets/app.js` و`storage/theme/MailCraft/assets/app.js`.
