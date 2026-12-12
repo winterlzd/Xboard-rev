@@ -24,6 +24,18 @@ curl -fsSL https://raw.githubusercontent.com/winterlzd/Xboard-rev/main/deploy/in
 
 ---
 
+## لقطات الشاشة
+
+| لوحة LiquidGlass (الوضع الفاتح · سطح المكتب) | لوحة LiquidGlass (الوضع الداكن) |
+| :---: | :---: |
+| ![LiquidGlass Dashboard Light](./docs/screenshots/liquidglass-dashboard-light.png) | ![LiquidGlass Dashboard Dark](./docs/screenshots/liquidglass-dashboard-dark.png) |
+| **جدار حالة العقد وقياس زمن الاستجابة (`NodeTelemetry`)** | **مساعد Gemini AI (`GoogleAi`)** |
+| ![LiquidGlass Nodes](./docs/screenshots/liquidglass-nodes.png) | ![LiquidGlass AI](./docs/screenshots/liquidglass-ai.png) |
+| **الملف الشخصي (رابط الخلفية / Passkey / الرموز الفرعية)** | **لوحة قالب MailCraft** |
+| ![LiquidGlass Profile](./docs/screenshots/liquidglass-profile.png) | ![MailCraft Dashboard](./docs/screenshots/mailcraft-dashboard.png) |
+
+---
+
 ## البنية والتخصيصات المضمّنة
 
 ### 1. ملفات Docker Compose (`compose.yaml` والنماذج)

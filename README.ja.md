@@ -24,6 +24,18 @@ curl -fsSL https://raw.githubusercontent.com/winterlzd/Xboard-rev/main/deploy/in
 
 ---
 
+## スクリーンショット
+
+| LiquidGlass ダッシュボード（ライト・デスクトップ） | LiquidGlass ダッシュボード（ダークモード） |
+| :---: | :---: |
+| ![LiquidGlass Dashboard Light](./docs/screenshots/liquidglass-dashboard-light.png) | ![LiquidGlass Dashboard Dark](./docs/screenshots/liquidglass-dashboard-dark.png) |
+| **ノード稼働状況 & 3キャリア遅延計測（NodeTelemetry）** | **Gemini AI アシスタント（GoogleAi）** |
+| ![LiquidGlass Nodes](./docs/screenshots/liquidglass-nodes.png) | ![LiquidGlass AI](./docs/screenshots/liquidglass-ai.png) |
+| **マイページ（壁紙URL / Passkey / サブトークン）** | **MailCraft テーマ ダッシュボード** |
+| ![LiquidGlass Profile](./docs/screenshots/liquidglass-profile.png) | ![MailCraft Dashboard](./docs/screenshots/mailcraft-dashboard.png) |
+
+---
+
 ## アーキテクチャとカスタマイズ一覧
 
 ### 1. Docker Compose（`compose.yaml` とサンプル）

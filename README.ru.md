@@ -24,6 +24,18 @@ curl -fsSL https://raw.githubusercontent.com/winterlzd/Xboard-rev/main/deploy/in
 
 ---
 
+## Скриншоты
+
+| Панель LiquidGlass (Светлая · Десктоп) | Панель LiquidGlass (Тёмная тема) |
+| :---: | :---: |
+| ![LiquidGlass Dashboard Light](./docs/screenshots/liquidglass-dashboard-light.png) | ![LiquidGlass Dashboard Dark](./docs/screenshots/liquidglass-dashboard-dark.png) |
+| **Здоровье узлов и задержка по 3 операторам (`NodeTelemetry`)** | **AI-ассистент Gemini (`GoogleAi`)** |
+| ![LiquidGlass Nodes](./docs/screenshots/liquidglass-nodes.png) | ![LiquidGlass AI](./docs/screenshots/liquidglass-ai.png) |
+| **Профиль (Обои по URL / Passkey / Суб-токены)** | **Панель темы MailCraft** |
+| ![LiquidGlass Profile](./docs/screenshots/liquidglass-profile.png) | ![MailCraft Dashboard](./docs/screenshots/mailcraft-dashboard.png) |
+
+---
+
 ## Архитектура и состав модификаций
 
 ### 1. Docker Compose (`compose.yaml` и примеры)

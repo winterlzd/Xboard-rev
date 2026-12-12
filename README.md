@@ -24,6 +24,18 @@ curl -fsSL https://raw.githubusercontent.com/winterlzd/Xboard-rev/main/deploy/in
 
 ---
 
+## 功能截图
+
+| LiquidGlass 仪表盘（浅色 · 桌面端） | LiquidGlass 仪表盘（深色模式） |
+| :---: | :---: |
+| ![LiquidGlass Dashboard Light](./docs/screenshots/liquidglass-dashboard-light.png) | ![LiquidGlass Dashboard Dark](./docs/screenshots/liquidglass-dashboard-dark.png) |
+| **节点健康墙 & 三网延迟遥测（NodeTelemetry）** | **Gemini AI 助手（GoogleAi）** |
+| ![LiquidGlass Nodes](./docs/screenshots/liquidglass-nodes.png) | ![LiquidGlass AI](./docs/screenshots/liquidglass-ai.png) |
+| **个人中心（壁纸外链 / Passkey / 子订阅令牌）** | **MailCraft 经典主题仪表盘** |
+| ![LiquidGlass Profile](./docs/screenshots/liquidglass-profile.png) | ![MailCraft Dashboard](./docs/screenshots/mailcraft-dashboard.png) |
+
+---
+
 ## 架构与定制内容总览
 
 ### 1. Docker Compose 编排（`compose.yaml` 与示例模板）
