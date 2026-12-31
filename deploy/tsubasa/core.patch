@@ -1,0 +1,109 @@
+--- a/app/Http/Controllers/V1/Server/UniProxyController.php
++++ b/app/Http/Controllers/V1/Server/UniProxyController.php
+@@ -50 +50,5 @@
+-        ServerService::processTraffic($node, $res);
++        if ($node->type === 'tsubasa') {
++            \App\Services\TsubasaService::push($node, $res, (string)$request->header('X-Tsubasa-Batch'));
++        } else {
++            ServerService::processTraffic($node, $res);
++        }
+--- a/app/Http/Middleware/Server.php
++++ b/app/Http/Middleware/Server.php
+@@ -17,0 +18,3 @@
++        if ($request->input('node_type') === 'tsubasa' && $request->bearerToken()) {
++            $request->merge(['token' => $request->bearerToken()]);
++        }
+@@ -48,0 +52,3 @@
++        if (!$serverInfo && $normalizedNodeType === 'tsubasa' && $request->is('*/UniProxy/config')) {
++            return response()->json(['protocol' => 'tsubasa', 'enabled' => false]);
++        }
+--- a/app/Http/Requests/Admin/ServerSave.php
++++ b/app/Http/Requests/Admin/ServerSave.php
+@@ -232,0 +233,18 @@
++        if ($type === 'tsubasa') {
++            $rules['port'] = $rules['server_port'] = 'required|integer|between:1,65535';
++            $rules['host'] = ['required', 'string', 'max:253', 'regex:/^[a-zA-Z0-9.\[\]:-]+$/D'];
++            $rules['group_ids.*'] = 'integer|min:1';
++            $rules['group_ids'] = ['nullable', 'array', function ($field, $value, $fail) {
++                $node = new Server(['type' => 'tsubasa', 'group_ids' => $value]);
++                if (\App\Services\ServerService::getAvailableUsers($node)->count() > 64) {
++                    $fail('Tsubasa 每个节点最多 64 名有效用户，请拆分权限组');
++                }
++            }];
++            $rules['protocol_settings.tun_address'] = ['sometimes', 'string', function ($field, $value, $fail) {
++                $ip = explode('/', $value)[0];
++                if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) || !str_ends_with($value, '.1/24')
++                    || !preg_match('~^(10\.|172\.(1[6-9]|2[0-9]|3[01])\.|192\.168\.)\d+(\.\d+)*\.1/24$~D', $value)) {
++                    $fail('请填写私网网关，例如 10.90.0.1/24');
++                }
++            }];
++        }
+--- a/app/Models/Server.php
++++ b/app/Models/Server.php
+@@ -72,0 +73 @@
++    public const TYPE_TSUBASA = 'tsubasa';
+@@ -110,0 +112 @@
++        self::TYPE_TSUBASA,
+@@ -318,0 +321,3 @@
++        self::TYPE_TSUBASA => [
++            'tun_address' => ['type' => 'string', 'default' => '10.90.0.1/24'],
++        ],
+--- a/app/Protocols/ClashMeta.php
++++ b/app/Protocols/ClashMeta.php
+@@ -143,0 +144,8 @@
++    protected function filterByAllowedProtocols(): void
++    {
++        if (request()->query('zdclash') === '1') {
++            $this->allowedProtocols[] = Server::TYPE_TSUBASA;
++        }
++        parent::filterByAllowedProtocols();
++    }
++
+@@ -156,0 +165,13 @@
++            if ($item['type'] === Server::TYPE_TSUBASA) {
++                $proxy[] = [
++                    'name' => $item['name'],
++                    'type' => 'tsubasa',
++                    'server' => $item['host'],
++                    'port' => (int) $item['port'],
++                    'password' => $item['password'],
++                    'ip' => $item['tun_ip'],
++                    'obfs' => 'tls',
++                    'udp' => true,
++                ];
++                $proxies[] = $item['name'];
++            }
+--- a/app/Protocols/General.php
++++ b/app/Protocols/General.php
+@@ -23,0 +24 @@
++        Server::TYPE_TSUBASA,
+@@ -47,0 +49,3 @@
++                Server::TYPE_TSUBASA => 'tsubasa://' . rawurlencode($item['password']) . '@'
++                    . Helper::wrapIPv6($item['host']) . ':' . $item['port'] . '?ip=' . rawurlencode($item['tun_ip'])
++                    . '&obfs=tls#' . rawurlencode($item['name']) . "\r\n",
+--- a/app/Services/ServerService.php
++++ b/app/Services/ServerService.php
+@@ -76,0 +77,5 @@
++            if ($server->type === 'tsubasa') {
++                $peer = self::getAvailableUsers($server)->firstWhere('id', $user->id);
++                if (!$peer) return null;
++                $server->tun_ip = $peer->ip . '/24';
++            }
+@@ -80 +85 @@
+-        })->toArray();
++        })->filter()->values()->toArray();
+@@ -111 +116,2 @@
+-        return HookManager::filter('server.users.get', $users, $node);
++        $users = HookManager::filter('server.users.get', $users, $node);
++        return $node->type === 'tsubasa' && $node->exists ? TsubasaService::peers($node, $users) : $users;
+@@ -362,0 +369,5 @@
++            'tsubasa' => [
++                ...$baseConfig,
++                'enabled' => TsubasaService::enabled($node),
++                'tun_address' => $protocolSettings['tun_address'],
++            ],
+--- a/public/assets/admin/manifest.json
++++ b/public/assets/admin/manifest.json
+@@ -3 +3 @@
+-    "file": "assets/index-CEIYH7i8.js",
++    "file": "assets/index-tsubasa-4df16f81321e.js",

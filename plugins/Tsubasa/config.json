@@ -1,0 +1,8 @@
+{
+  "name": "Tsubasa 节点管理",
+  "code": "tsubasa",
+  "type": "feature",
+  "version": "1.0.0",
+  "description": "使用管理员会话访问 /api/v1/tsubasa/console，单独管理 UDP 隧道与 TUN 网关。",
+  "author": "V2bX Rust"
+}

@@ -2,9 +2,9 @@
 
 [简体中文](./README.md) | [English](./README.en.md) | [日本語](./README.ja.md) | **Русский** | [العربية](./README.ar.md)
 
-Кастомизированный дистрибутив на базе [cedar2025/Xboard](https://github.com/cedar2025/Xboard) (развёртывание через `compose`), включающий 9 пользовательских плагинов (`plugins/`), темы панели пользователя `LiquidGlass` и `MailCraft` (`storage/theme/`), оптимизированные настройки Docker Compose и шаблоны обратного прокси и безопасности Nginx (`deploy/nginx/`).
+Кастомизированный дистрибутив на базе [cedar2025/Xboard](https://github.com/cedar2025/Xboard) (развёртывание через `compose`), включающий 11 пользовательских плагинов (`plugins/`), темы панели пользователя `LiquidGlass` и `MailCraft` (`storage/theme/`), оптимизированные настройки Docker Compose и шаблоны обратного прокси и безопасности Nginx (`deploy/nginx/`).
 
-> **Примечание:** данный репозиторий содержит только слой кастомизации, шаблоны Compose, `.env.example` и конфигурации развёртывания — базовые файлы Xboard поставляются из официального образа `ghcr.io/cedar2025/xboard:latest`.
+> Перед переходом на LiquidGlass настройте HTTPS, установите и включите `NodeTelemetry`, затем перезапустите Xboard. Тема использует сеансы с HttpOnly cookie, которые создаёт этот плагин.
 
 ---
 
@@ -47,7 +47,7 @@ curl -fsSL https://raw.githubusercontent.com/winterlzd/Xboard-rev/main/deploy/in
 
 ### 2. Пользовательские плагины (`plugins/`)
 
-Все 9 плагинов написаны на открытом PHP + чистом JS и автоматически подключаются через `./plugins:/www/plugins`:
+Все 11 плагинов написаны на открытом PHP + чистом JS и автоматически подключаются через `./plugins:/www/plugins`:
 
 | Плагин | Код | Тип | Описание |
 | :--- | :--- | :--- | :--- |
@@ -55,6 +55,8 @@ curl -fsSL https://raw.githubusercontent.com/winterlzd/Xboard-rev/main/deploy/in
 | **InviteManager** | `invite_manager` | `feature` | Админ-интерфейс (`assets/admin-invite-manager.js`) и API для генерации, переключения, копирования и очистки инвайт-кодов и ссылок (`mc_invite_meta`). |
 | **LandingProxy** | `landing_proxy` | `feature` | Админ-интерфейс (`assets/admin-landing-proxy.js`) и API управления внешними SOCKS5/HTTP landing-прокси (`mc_landing_proxies`) с правами групп и инъекцией цепочек прокси. |
 | **NodeTelemetry** | `node_telemetry` | `feature` | Телеметрия доступности, CPU, RAM и задержек узлов по 3 операторам (`mc_stat_user_archive`, `mc_node_health_slots`, `mc_node_latency_log`), GeoIP/карта и вход/управление через WebAuthn/Passkey (`mc_user_passkeys`). |
+| **ZdMachineBindings** | `zd_machine_bindings` | `feature` | Добавляет к доступным узлам идентификаторы и имена машин, а также метки протоколов. Перед включением проверьте имена машин. |
+| **Tsubasa** | `tsubasa` | `feature` | Управление туннелями UDP и шлюзами TUN через `/api/v1/tsubasa/console`. Для подписок по группам пользователей нужна [отдельная сборка](./deploy/tsubasa/README.md). |
 | **ResetCard** | `reset_card` | `feature` | Карты сброса трафика для пользователей и панель выдачи/отзыва для администратора (`assets/admin-reset-card.js`, `mc_reset_cards`, `mc_reset_card_grants`, `mc_user_reset_anchors`). |
 | **RuleStudio** | `rule_studio` | `feature` | Облачный редактор правил маршрутизации для Clash Meta / Sing-Box, визуальный конструктор цепочек прокси (`mc_chain_virtual_users`), токены подписок (`mc_sub_tokens`) и ежемесячные отчёты (`mc_cyber_reports`, `mc_user_region_traffic`, `mc_user_rule_studio`). |
 | **UserWallpaper** | `user_wallpaper` | `feature` | Позволяет пользователям задать персональную внешнюю ссылку на обои в личном кабинете (таблица `mc_user_wallpaper`; сервер хранит только URL без загрузки файлов). |
@@ -89,6 +91,6 @@ curl -fsSL https://raw.githubusercontent.com/winterlzd/Xboard-rev/main/deploy/in
 4. **Секрет Webhook для DodoPayments**:
    - Укажите API-ключ Dodo и секрет подписи Standard Webhooks (`whsec_...`) в настройках оплаты Xboard и направьте webhook в Dodo на `https://<your-domain>/api/v1/guest/payment/notify/DodoPayments/<uuid>`. Подробнее в [plugins/DodoPayments/README.md](./plugins/DodoPayments/README.md).
 5. **WebAuthn RP ID / Origin и CORS (`NodeTelemetry`)**:
-   - Задайте публичный адрес `https://<your-domain>` в **Админ-панель → Системные настройки → URL сайта (`app_url`)**. `NodeTelemetry` автоматически вычисляет `cors.allowed_origins` и WebAuthn RP ID (`WebAuthnService::resolveRpId`) из `app_url` (с откатом на Host запроса или `example.com`).
+   - Укажите в `app_url` адрес панели с HTTPS на порту 443. Дополнительные доверенные имена хостов перечислите через запятую в `XB_PANEL_HOSTS` и настройте Nginx для каждого. Сеансы браузера и ключи доступа работают только на доверенных доменах.
 6. **Ссылки на клиентские приложения в темах (`LiquidGlass` / `MailCraft`)**:
    - При размещении собственных сборок клиентов обновите URL-заглушки (`https://downloads.example.com/...`, `https://pan.example.com/...`) в `storage/theme/LiquidGlass/assets/app.js` и `storage/theme/MailCraft/assets/app.js`.

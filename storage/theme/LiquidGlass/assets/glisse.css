@@ -1972,8 +1972,12 @@
   box-shadow:
     inset 0 0 0 0.5px var(--lg-edge),
     0 12px 40px var(--lg-shadow);
-  touch-action: none;
+  touch-action: auto;
   will-change: transform;
+}
+
+.lg-sheet-panel > :is(.lg-sheet-handle, .lg-sheet-bar) {
+  touch-action: none;
 }
 
 @media (min-width: 700px) {
@@ -2149,13 +2153,10 @@ button.lg-sheet-handle:focus-visible {
   margin: 0 auto;
   padding: calc(16px + var(--lg-sheet-over, 0px)) 20px 20px;
   scroll-padding-top: var(--lg-sheet-over, 0px);
-  overflow: hidden;
-  overscroll-behavior: contain;
-}
-
-.lg-sheet-panel[data-top] .lg-sheet-body {
+  overflow-x: hidden;
   overflow-y: auto;
-  touch-action: pan-y;
+  overscroll-behavior: contain;
+  touch-action: auto;
 }
 
 /* The dialog's card sits in the middle of the window, as a macOS alert:

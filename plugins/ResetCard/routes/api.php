@@ -23,14 +23,16 @@ Route::middleware('user')->get('/api/v1/user/reset-cards', function (Request $re
     ]);
 });
 
-Route::middleware(['user', 'throttle:20,1'])->post('/api/v1/user/reset-cards/use', function (Request $request) {
+Route::middleware(['user', 'throttle:20,1,xb-reset-card'])->post('/api/v1/user/reset-cards/use', function (Request $request) {
     $user = User::find($request->user()->id);
     if (!$user) {
         return response()->json(['status' => 'fail', 'message' => 'User not found'], 404);
     }
 
-    $cardId = (int) $request->input('card_id', 0);
-    if ($cardId <= 0) {
+    $raw = $request->input('card_id');
+    $cardId = (is_int($raw) || is_string($raw)) && preg_match('/^[1-9][0-9]*$/D', (string) $raw)
+        ? filter_var($raw, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) : false;
+    if ($cardId === false) {
         return response()->json([
             'status' => 'fail',
             'message' => '请选择要使用的重置卡',
@@ -45,10 +47,12 @@ Route::middleware(['user', 'throttle:20,1'])->post('/api/v1/user/reset-cards/use
             'data' => $result,
         ]);
     } catch (\Throwable $e) {
+        $business = get_class($e) === \RuntimeException::class;
+        if (!$business) Log::warning('Reset card operation failed', ['exception' => get_class($e)]);
         return response()->json([
             'status' => 'fail',
-            'message' => $e->getMessage() ?: '重置卡使用失败',
-        ], 400);
+            'message' => $business ? $e->getMessage() : '操作未完成，请刷新核对卡片状态',
+        ], $business ? 400 : 503);
     }
 });
 

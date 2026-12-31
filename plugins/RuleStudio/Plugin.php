@@ -24,6 +24,7 @@ use Plugin\RuleStudio\Services\RegionHelper;
 use Plugin\RuleStudio\Services\RuleComposer;
 use Plugin\RuleStudio\Services\SubTokenService;
 
+require_once __DIR__ . '/../PanelHosts.php';
 require_once __DIR__ . '/Services/RegionHelper.php';
 require_once __DIR__ . '/Services/RuleComposer.php';
 require_once __DIR__ . '/Services/SubTokenService.php';
@@ -40,7 +41,9 @@ class Plugin extends AbstractPlugin
     {
         self::ensureSchema();
 
+        HookManager::registerFilter('subscribe.url', [SubTokenService::class, 'usePanelOrigin'], 20);
         HookManager::register('client.subscribe.before', [self::class, 'onClientSubscribeBefore'], 20);
+        HookManager::registerFilter('client.subscribe.servers', [self::class, 'clientBrutalRates'], 20);
         HookManager::registerFilter('server.users.get', [self::class, 'onServerUsersGet'], 20);
         HookManager::registerFilter('traffic.process.before', [self::class, 'onTrafficProcessBefore'], 20);
         HookManager::register('traffic.reset.after', [self::class, 'onTrafficResetAfter'], 20);
@@ -259,6 +262,32 @@ class Plugin extends AbstractPlugin
         }
     }
 
+    // Xboard sends the same multiplex settings to both ends. The server's
+    // send rate is the client's receive rate, and vice versa.
+    public static function clientBrutalRates(array $servers): array
+    {
+        $ports = [];
+        foreach (explode(',', (string) env('XB_BRUTAL_NODES', '')) as $pair) {
+            if (preg_match('/^([1-9][0-9]*):([1-9][0-9]{0,4})$/D', trim($pair), $match) && (int) $match[2] <= 65535) {
+                $ports[(int) $match[1]] = (int) $match[2];
+            }
+        }
+        if (!$ports) return $servers;
+        foreach ($servers as $i => $server) {
+            $id = (int) ($server['id'] ?? 0);
+            if (!isset($ports[$id]) || (int) ($server['port'] ?? 0) !== $ports[$id]) {
+                continue;
+            }
+            $rates = $server['protocol_settings']['multiplex']['brutal'] ?? [];
+            if (empty($rates['enabled']) || !isset($rates['up_mbps'], $rates['down_mbps'])) {
+                continue;
+            }
+            [$rates['up_mbps'], $rates['down_mbps']] = [$rates['down_mbps'], $rates['up_mbps']];
+            $servers[$i]['protocol_settings']['multiplex']['brutal'] = $rates;
+        }
+        return $servers;
+    }
+
     public static function composeResponseForUser(Request $request, User $user, int $ownerUserId, ?array $servers = null)
     {
         $protocolClass = self::detectProtocolClass($request);
@@ -272,6 +301,9 @@ class Plugin extends AbstractPlugin
         }
 
         $controller = new ClientController();
+        if ($servers !== null) {
+            $servers = self::clientBrutalRates($servers);
+        }
         $response = $controller->doSubscribe($subRequest, $user, $servers);
 
         $content = (string) $response->getContent();
@@ -292,7 +324,7 @@ class Plugin extends AbstractPlugin
                     : [];
                 $updated = RuleComposer::applyToClashMeta($content, $studio, $serverList, $subsDomain, $externalLandings, $chainCredentials);
             } else {
-                $updated = RuleComposer::normalizeClashSubscriptionDomain($content, $subsDomain);
+                $updated = RuleComposer::normalizeClashSubscriptionDomain($content, $subsDomain, isMeta: $protocolClass === ClashMeta::class);
             }
             $response->setContent($updated);
             return $response;

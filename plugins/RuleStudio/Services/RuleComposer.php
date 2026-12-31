@@ -305,7 +305,7 @@ class RuleComposer
             $subsClean = $stripHostPort((string) parse_url((string) admin_setting('app_url', ''), PHP_URL_HOST));
         }
         $primaryDomain = $subsClean;
-        $targetDomains = $subsClean !== '' ? [$subsClean] : [];
+        $targetDomains = array_unique(array_filter([$subsClean, ...\Plugin\PanelHosts::allowed()]));
 
         $rules = is_array($config['rules'] ?? null) ? $config['rules'] : [];
         $normalized = [];
@@ -338,7 +338,26 @@ class RuleComposer
         $config['rules'] = $normalized;
     }
 
-    public static function normalizeClashSubscriptionDomain(string $yaml, ?string $subsDomain = null, int $dumpInline = 2, int $dumpIndent = 4): string
+    private static function preferDirectNodeIPv6(array &$config): void
+    {
+        $hosts = array_filter(array_map('trim', explode(',', (string) env('XB_IPV6_PREFER_HOSTS', ''))));
+        if (!$hosts) return;
+        $found = false;
+        foreach (($config['proxies'] ?? []) as $idx => $proxy) {
+            if (!in_array($proxy['server'] ?? '', $hosts, true)
+                || !in_array($proxy['type'] ?? '', ['vless', 'hysteria2'], true)) {
+                continue;
+            }
+            $config['proxies'][$idx]['ip-version'] = 'ipv6-prefer';
+            $found = true;
+        }
+        if ($found) {
+            $config['ipv6'] = true;
+            $config['dns']['ipv6'] = true;
+        }
+    }
+
+    public static function normalizeClashSubscriptionDomain(string $yaml, ?string $subsDomain = null, int $dumpInline = 2, int $dumpIndent = 4, bool $isMeta = false): string
     {
         $config = Yaml::parse($yaml);
         if (!is_array($config) || !is_array($config['rules'] ?? null)) {
@@ -371,6 +390,9 @@ class RuleComposer
 
         self::normalizeSubscriptionDomainRules($config, $subsDomain, $defaultProxyTarget);
 
+        if ($isMeta) {
+            self::preferDirectNodeIPv6($config);
+        }
         return Yaml::dump($config, $dumpInline, $dumpIndent, Yaml::DUMP_EMPTY_ARRAY_AS_SEQUENCE);
     }
 
@@ -642,6 +664,7 @@ class RuleComposer
             }
         }
 
+        self::preferDirectNodeIPv6($config);
         return Yaml::dump($config, 4, 2, Yaml::DUMP_EMPTY_ARRAY_AS_SEQUENCE);
     }
 

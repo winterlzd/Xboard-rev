@@ -10,9 +10,22 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Route;
 use Plugin\NodeTelemetry\Plugin as TelemetryPlugin;
+use Plugin\NodeTelemetry\NetworkStats;
 use Plugin\NodeTelemetry\WebAuthnService;
 
 require_once __DIR__ . '/../WebAuthnService.php';
+require_once __DIR__ . '/../NetworkStats.php';
+
+Route::middleware('user')->post('/api/v1/user/browser-session', function (Request $request) {
+    if (!$request->bearerToken() || !$request->user()->currentAccessToken()) abort(401);
+    return response()->json(['status' => 'success', 'data' => ['browser_session' => true]]);
+});
+
+Route::middleware('user')->post('/api/v1/user/browser-logout', function (Request $request) {
+    $token = $request->user()->currentAccessToken();
+    if (!$token || !$request->user()->tokens()->whereKey($token->getKey())->delete()) abort(401);
+    return response()->json(['status' => 'success', 'data' => true]);
+});
 
 /* -------------------- Passkey / WebAuthn Endpoints -------------------- */
 Route::middleware('throttle:10,1')->post('/api/v1/passport/passkey/login/options', function (Request $request) {
@@ -102,6 +115,15 @@ Route::middleware(['user', 'throttle:30,1'])->post('/api/v1/user/passkey/delete'
         return response()->json(['status' => 'fail', 'message' => '未找到对应的通行密钥'], 404);
     }
     return response()->json(['status' => 'success', 'message' => '通行密钥已删除']);
+});
+
+Route::middleware(['user', 'throttle:60,1,network-traffic'])->get('/api/v1/user/server/network-traffic', function (Request $request) {
+    $user = $request->user();
+    if (!$user || !(new UserService())->isAvailable($user)) {
+        return response()->json(['status' => 'success', 'data' => null]);
+    }
+    return response()->json(['status' => 'success', 'data' => NetworkStats::traffic()])
+        ->header('Cache-Control', 'private, no-store');
 });
 
 Route::middleware('user')->get('/api/v1/user/server/telemetry', function (Request $request) {
@@ -198,6 +220,7 @@ Route::middleware('user')->get('/api/v1/user/server/telemetry', function (Reques
         'message' => '操作成功',
         'data' => $result,
         'meta' => [
+            'network_availability' => NetworkStats::availability(),
             'latency_updated_at' => $latestLatencyAt ?: ($lastRun ?: null),
             'next_refresh_available_at' => $nextRefreshAt,
         ],

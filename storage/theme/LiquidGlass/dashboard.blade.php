@@ -2,6 +2,8 @@
 <html lang="zh-CN" data-accent="{{ $theme_config['accent_preset'] ?? 'ocean' }}" data-has-wallpaper="false">
 <head>
   <meta charset="UTF-8" />
+  @php($scriptNonce = base64_encode(random_bytes(18)))
+  <meta http-equiv="Content-Security-Policy" content="script-src 'self' 'nonce-{{ $scriptNonce }}' https://challenges.cloudflare.com https://www.recaptcha.net https://www.gstatic.com https://www.google.com/recaptcha/ https://static.cloudflareinsights.com; script-src-attr 'none'; object-src 'none'; base-uri 'self'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
   <meta http-equiv="X-UA-Compatible" content="IE=edge" />
   <meta name="color-scheme" content="light dark" />
@@ -10,7 +12,7 @@
   @if(!empty($logo))
   <link rel="icon" href="{{ $logo }}" />
   @endif
-  <script>
+  <script nonce="{{ $scriptNonce }}">
     (function () {
       var savedMode = null;
       try {
@@ -38,7 +40,7 @@
   <div id="mc-cursor-fx" class="cursor-fx" aria-hidden="true">
     <div class="cursor-fx-orb"></div>
   </div>
-  <script>
+  <script nonce="{{ $scriptNonce }}">
     window.settings = {
       title: @json($title),
       description: @json($description),

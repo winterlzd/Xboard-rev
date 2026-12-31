@@ -199,15 +199,11 @@
     return { ip: map.ip, colo: map.colo || '', loc: map.loc || '' };
   }
 
-  function getAuthToken() {
-    try {
-      const local = localStorage.getItem('xb_auth_data') || localStorage.getItem('authorization');
-      if (local) return local;
-      const m = document.cookie.match(/(?:^|; )access_token=([^;]*)/);
-      return m ? decodeURIComponent(m[1]) : null;
-    } catch (_) {
-      return null;
-    }
+  function panelOptions() {
+    const marker = document.cookie.match(/(?:^|; )__Host-xb-ui=([a-f0-9]{32})(?:;|$)/)?.[1];
+    return marker ? { credentials: 'same-origin', redirect: 'error', headers: {
+      Accept: 'application/json', 'X-XB-Client': 'LiquidGlass', 'X-XB-Session': marker
+    } } : {};
   }
 
   async function probeWebRtcIp() {
@@ -349,9 +345,7 @@
     }
 
     if (!geo) {
-      const tk = getAuthToken();
-      const hdrs = tk ? { 'Accept': 'application/json', 'Authorization': tk } : {};
-      const srv = await safeFetch(`/api/v1/guest/map-geo?ips=${encodeURIComponent(ip)}`, { headers: hdrs }, 'json', 3500);
+      const srv = await safeFetch(`/api/v1/guest/map-geo?ips=${encodeURIComponent(ip)}`, panelOptions(), 'json', 3500);
       if (srv?.data?.[ip]) geo = normalizeGeo(srv.data[ip], ip);
     }
 
@@ -371,9 +365,7 @@
       }
     }
     if (clean.length === 0) return out;
-    const tk = getAuthToken();
-    const hdrs = tk ? { 'Accept': 'application/json', 'Authorization': tk } : {};
-    const srv = await safeFetch(`/api/v1/guest/map-geo?ips=${encodeURIComponent(clean.slice(0, 8).join(','))}`, { headers: hdrs }, 'json', 4500);
+    const srv = await safeFetch(`/api/v1/guest/map-geo?ips=${encodeURIComponent(clean.slice(0, 8).join(','))}`, panelOptions(), 'json', 4500);
     if (srv?.data && typeof srv.data === 'object') {
       Object.entries(srv.data).forEach(([k, v]) => {
         const g = normalizeGeo(v, k);
@@ -695,20 +687,24 @@
     traceProgress: 0,
     lastTraceAnimMs: 0,
     rafId: 0,
+    cameraDirty: false,
+    dragging: false,
     pulseTimer: 0,
     lastPulseDraw: 0
   };
 
+  const darkMode = window.matchMedia?.('(prefers-color-scheme: dark)');
+  const contrastModes = ['(prefers-contrast: more)', '(forced-colors: active)']
+    .map(q => window.matchMedia?.(q)).filter(Boolean);
   function isDark() {
     const t = document.documentElement.getAttribute('data-theme');
     if (t === 'dark') return true;
     if (t === 'light') return false;
-    return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    return !!darkMode?.matches;
   }
 
   function isHighContrast() {
-    if (!window.matchMedia) return false;
-    return window.matchMedia('(prefers-contrast: more)').matches || window.matchMedia('(forced-colors: active)').matches;
+    return contrastModes.some(mq => mq.matches);
   }
 
   function wrapNx(nx) {
@@ -739,7 +735,8 @@
     mapState.zoom = clamped;
     mapState.camNx = wrapNx(worldNx - (sx - mapState.vw * 0.5) / newW);
     mapState.camNy = clampNy(worldNy - (sy - mapState.vh * 0.5) / newW);
-    drawFrame(performance.now());
+    mapState.cameraDirty = true;
+    ensureAnimLoop();
   }
 
   function startFlyTo(targetNx, targetNy, targetZoom, duration = 650) {
@@ -812,7 +809,10 @@
       chips.push(`<span class="lg-glass hud-chip" data-variant="clear"><i class="hud-dot route"></i>路由轨迹 ${hopCount} 跳</span>`);
     }
 
-    hud.innerHTML = chips.join('');
+    const html = chips.join('');
+    if (hud._lastHtml === html) return;
+    hud._lastHtml = html;
+    hud.innerHTML = html;
     hud.style.display = chips.length > 0 ? '' : 'none';
   }
 
@@ -949,7 +949,7 @@
 
   function drawFrame(now) {
     const ctx = mapState.ctx;
-    if (!ctx || !mapState.vw || !mapState.vh || !mapState.inDom) return;
+    if (!ctx || !mapState.vw || !mapState.vh || !mapState.inDom || document.hidden || mapState.visibleRatio <= 0.02) return;
 
     const dark = isDark();
     const hc = isHighContrast();
@@ -964,7 +964,7 @@
     const maxShift = Math.ceil((vw - baseScreenX) / worldW) + 1;
 
     ctx.clearRect(0, 0, vw, vh);
-    mapState.hitTargets = [];
+    mapState.hitTargets.length = 0;
 
     // 1. World Landmass: cached gray silhouette when zoomed out, offscreen-cached dot-matrix when zoomed in
     const dotSpacing = worldW / WORLD_GRID.cols;
@@ -1258,11 +1258,39 @@
     }
   }
 
+  // With a stationary camera only the rings change. Clip on physical pixel
+  // boundaries and replay in the original order, including overlapping labels.
+  function drawPulse(now) {
+    if (mapState.traceRoute.length >= 2) return drawFrame(now);
+    const { ctx, hitTargets, dpr, vw, vh } = mapState;
+    let left = vw, top = vh, right = 0, bottom = 0;
+    for (const { x, y } of hitTargets) {
+      // Include badge corners to avoid clipping their antialiased outlines.
+      left = Math.min(left, x - 128);
+      top = Math.min(top, y - 56);
+      right = Math.max(right, x + 128);
+      bottom = Math.max(bottom, y + 28);
+    }
+    const x0 = Math.max(0, Math.floor(left * dpr));
+    const y0 = Math.max(0, Math.floor(top * dpr));
+    const w = Math.min(mapState.canvas.width, Math.ceil(right * dpr)) - x0;
+    const h = Math.min(mapState.canvas.height, Math.ceil(bottom * dpr)) - y0;
+    if (w <= 0 || h <= 0) return;
+    if (w * h > vw * vh * dpr * dpr * 0.75) return drawFrame(now);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x0 / dpr, y0 / dpr, w / dpr, h / dpr);
+    ctx.clip();
+    drawFrame(now);
+    ctx.restore();
+  }
+
   function stepAnimation(now) {
     mapState.rafId = 0;
     if (document.hidden || !mapState.inDom || mapState.visibleRatio <= 0.02) return;
 
-    let moving = false;
+    let moving = mapState.cameraDirty;
+    mapState.cameraDirty = false;
 
     if (!mapState.animDone) {
       if (!mapState.animStartMs) mapState.animStartMs = now;
@@ -1280,10 +1308,11 @@
       mapState.camNy = clampNy(startNy + (mapState.targetNy - startNy) * ease);
       mapState.zoom = startZoom + (mapState.targetZoom - startZoom) * ease;
 
-      drawFrame(now);
       if (t >= 1) {
         mapState.animDone = true;
+        moving = true;
       } else {
+        drawFrame(now);
         mapState.rafId = window.requestAnimationFrame(stepAnimation);
         return;
       }
@@ -1302,7 +1331,7 @@
       if (t >= 1) {
         mapState.flyAnim = null;
       }
-    } else if (Math.abs(mapState.inertiaVx) > 0.05 || Math.abs(mapState.inertiaVy) > 0.05) {
+    } else if (!mapState.dragging && (Math.abs(mapState.inertiaVx) > 0.05 || Math.abs(mapState.inertiaVy) > 0.05)) {
       const dt = mapState.lastInertiaMs ? Math.min(40, Math.max(8, now - mapState.lastInertiaMs)) : 16;
       mapState.lastInertiaMs = now;
       const worldW = getBaseWorldWidth() * mapState.zoom;
@@ -1343,7 +1372,7 @@
     const elapsed = now - mapState.lastPulseDraw;
     if (elapsed >= interval) {
       mapState.lastPulseDraw = now;
-      drawFrame(now);
+      drawPulse(now);
     }
     if (!mapState.pulseTimer) {
       const waitMs = Math.max(16, elapsed >= interval ? interval : (interval - elapsed));
@@ -1386,6 +1415,7 @@
     const slotH = mapState.vh > 0 ? mapState.vh : (document.getElementById('mc-map-slot')?.offsetHeight || 380);
     const scrollY = window.scrollY || document.documentElement.scrollTop || 0;
     const ratio = slotH > 0 ? Math.max(0, Math.min(1, 1 - scrollY / slotH)) : 0;
+    if (mapState.visibleRatio <= 0.02 && ratio > 0.02) mapState.cameraDirty = true;
     mapState.visibleRatio = ratio;
 
     const nextPe = ratio <= 0.02 ? 'none' : 'auto';
@@ -1402,10 +1432,10 @@
       if (mapState.controls) mapState.controls.style.pointerEvents = nextPe;
     }
 
-    if (ratio <= 0.008) {
+    if (ratio <= 0.02) {
       hideTooltip();
       stopAnimLoop();
-    } else if (mapState.ready) {
+    } else if (mapState.ready && !mapState.isPageScrolling) {
       ensureAnimLoop();
     }
   }
@@ -1442,6 +1472,7 @@
       const px = e.clientX - rect.left;
       const py = e.clientY - rect.top;
       activePointers.set(e.pointerId, { x: px, y: py });
+      mapState.dragging = true;
 
       if (activePointers.size === 1) {
         dragLastX = px;
@@ -1510,7 +1541,8 @@
           dragLastX = px;
           dragLastY = py;
           dragLastMs = now;
-          drawFrame(now);
+          mapState.cameraDirty = true;
+          ensureAnimLoop();
           return;
         }
       } else if (e.pointerType === 'mouse' && mapState.visibleRatio > 0.02) {
@@ -1528,6 +1560,7 @@
       try { canvas.releasePointerCapture(e.pointerId); } catch (_) {}
       if (activePointers.size < 2) pinchLastDist = 0;
       if (activePointers.size === 0) {
+        mapState.dragging = false;
         canvas.classList.remove('is-dragging');
         const age = performance.now() - dragLastMs;
         if (age > 90) {
@@ -1547,6 +1580,7 @@
 
     canvas.addEventListener('pointerup', endPointer);
     canvas.addEventListener('pointercancel', endPointer);
+    canvas.addEventListener('lostpointercapture', endPointer);
     canvas.addEventListener('mouseleave', () => {
       if (hoverRaf) {
         window.cancelAnimationFrame(hoverRaf);
@@ -1593,21 +1627,23 @@
   function mountIntoSlot() {
     if (!mapState.mounted) return;
     const slot = document.getElementById('mc-map-slot');
-    if (slot) {
+    if (slot && !slot.hidden && mapState.route === 'dashboard') {
+      const alreadyVisible = mapState.inDom && mapState.wrap.parentElement === slot;
       if (mapState.wrap.parentElement !== slot) {
         slot.appendChild(mapState.wrap);
       }
       mapState.inDom = true;
       resizeCanvas();
       updateOcclusion();
-      if (mapState.ready) {
+      if (mapState.ready && (!alreadyVisible || !mapState.animStartMs)) {
         drawFrame(performance.now());
         ensureAnimLoop();
       }
     } else {
-      if (mapState.wrap.parentElement) {
+      if (!slot && mapState.wrap.parentElement) {
         mapState.wrap.remove();
       }
+      hideTooltip();
       mapState.inDom = false;
       mapState.visibleRatio = 0;
       stopAnimLoop();
@@ -1701,11 +1737,13 @@
     let scrollEndTimer = 0;
     const onPageScroll = () => {
       if (!mapState.inDom) return;
+      if (!mapState.isPageScrolling) document.body.setAttribute('data-map-scrolling', '');
       mapState.isPageScrolling = true;
       updateOcclusion();
       clearTimeout(scrollEndTimer);
       scrollEndTimer = window.setTimeout(() => {
         mapState.isPageScrolling = false;
+        document.body.removeAttribute('data-map-scrolling');
         if (mapState.ready && mapState.inDom && mapState.visibleRatio > 0.02) {
           ensureAnimLoop();
         }
@@ -1717,30 +1755,33 @@
       if (document.hidden) {
         stopAnimLoop();
       } else if (mapState.ready && mapState.inDom && mapState.visibleRatio > 0.02) {
+        resizeCanvas();
+        mapState.cameraDirty = true;
         ensureAnimLoop();
       }
     });
 
-    if (window.matchMedia) {
-      ['(prefers-contrast: more)', '(forced-colors: active)'].forEach((q) => {
-        const mq = window.matchMedia(q);
-        if (typeof mq.addEventListener === 'function') {
-          mq.addEventListener('change', () => {
-            if (mapState.mounted && mapState.inDom) drawFrame(performance.now());
-          });
-        }
+    for (const mq of contrastModes) {
+      mq.addEventListener?.('change', () => {
+        if (mapState.mounted && mapState.inDom) drawFrame(performance.now());
       });
     }
 
     mountIntoSlot();
   }
 
-  async function fetchBootstrapNodes() {
-    const token = getAuthToken();
-    if (token) {
-      const authRes = await safeFetch('/api/v1/user/server/map-nodes', {
-        headers: { 'Accept': 'application/json', 'Authorization': token }
-      }, 'json', 3500);
+  let pendingBootstrap = null;
+  function fetchBootstrapNodes() {
+    if (!pendingBootstrap) {
+      pendingBootstrap = loadBootstrapNodes().finally(() => { pendingBootstrap = null; });
+    }
+    return pendingBootstrap;
+  }
+
+  async function loadBootstrapNodes() {
+    const options = panelOptions();
+    if (options.headers) {
+      const authRes = await safeFetch('/api/v1/user/server/map-nodes', options, 'json', 3500);
       if (authRes?.data?.nodes) {
         mapState.userUpgraded = true;
         return authRes.data;
@@ -1898,7 +1939,7 @@
       if (mapState.mounted) {
         mountIntoSlot();
       }
-      if (info.hasUser && !mapState.userUpgraded && mapState.mounted) {
+      if (info.hasUser && !mapState.userUpgraded && mapState.inDom && !pendingBootstrap) {
         mapState.hasUser = true;
         fetchBootstrapNodes().then((boot) => {
           if (Array.isArray(boot?.nodes) && boot.nodes.length > 0) {

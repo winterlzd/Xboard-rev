@@ -1056,6 +1056,32 @@
     };
   }
   var backdrops = /* @__PURE__ */ new Map();
+  var nextBackdropId = 0;
+  var nextSelectionId = 0;
+  var trimPending = false;
+  // Resizing can generate many distinct SVG graphs. Keep every filter still
+  // referenced by the page, plus a small reserve for recently used sizes.
+  function trimFiltersLater() {
+    if (trimPending || backdrops.size + selections.size <= 64) return;
+    trimPending = true;
+    whenIdle(() => {
+      trimPending = false;
+      const used = new Set();
+      for (const el of document.querySelectorAll('[style*="--lg-filter"]')) {
+        const id = el.style.getPropertyValue('--lg-filter').match(/#(glisse-(?:selection|backdrop)-\d+)/)?.[1];
+        if (id) used.add(id);
+      }
+      for (const cache of [backdrops, selections]) {
+        for (const [key, entry] of cache) {
+          if (cache.size <= 24) break;
+          const id = typeof entry === 'string' ? entry : entry.id;
+          if (used.has(id)) continue;
+          document.getElementById(id)?.remove();
+          cache.delete(key);
+        }
+      }
+    });
+  }
   function fitBackdropLens(glass, options, sized2 = glass) {
     const fitted = fit(glass, options, sized2, false, false);
     if (!fitted) return;
@@ -1065,10 +1091,11 @@
     if (!name) {
       const built = graph([{ maps, shine }], false, false);
       place(built, [{ x: 0, y: 0, width, height, reach: reach2, dispersion, blur: 0 }], width, height, false);
-      name = `glisse-backdrop-${backdrops.size}`;
+      name = `glisse-backdrop-${nextBackdropId++}`;
       built.filter.id = name;
       container().append(built.filter);
       backdrops.set(id, name);
+      trimFiltersLater();
     }
     glass.style.setProperty("--lg-filter", `url("#${name}") var(--lg-finish, saturate(1.5))`);
   }
@@ -2015,6 +2042,7 @@ void main() {
       made4 = new Image();
       made4.crossOrigin = "anonymous";
       made4.src = url;
+      if (images.size >= 128) images.delete(images.keys().next().value);
       images.set(url, made4);
     }
     if (!made4.complete) made4.addEventListener("load", loaded2, { once: true });
@@ -2687,6 +2715,7 @@ void main() {
       image2.data.set(data);
       context.putImageData(image2, 0, 0);
       url = canvas.toDataURL();
+      if (rims.size >= 256) rims.delete(rims.keys().next().value);
       rims.set(key, url);
     }
     return url;
@@ -2761,8 +2790,9 @@ void main() {
     if (!url) return;
     if (kept && element.hasAttribute("data-rim") && !refractsBackdrop()) return swapRim(element, url);
     awaited.delete(element);
-    element.style.setProperty("--lg-rim", `url("${url}")`);
-    element.setAttribute("data-rim", "");
+    const rim = `url("${url}")`;
+    if (element.style.getPropertyValue("--lg-rim") !== rim) element.style.setProperty("--lg-rim", rim);
+    if (!element.hasAttribute("data-rim")) element.setAttribute("data-rim", "");
   }
   function rimless(element) {
     if (!element.hasAttribute("data-rim")) paintRim(element);
@@ -2779,9 +2809,9 @@ void main() {
   }
   var repaints = /* @__PURE__ */ new Set();
   var unwatch;
-  function onThemeChange(repaint) {
-    repaints.add(repaint);
-    if (!unwatch) {
+  // Create shared observers outside subscriber scopes so they cannot keep
+  // the first subscriber's entire detached view alive.
+  function watchTheme() {
       const run = () => {
         together();
         repaints.forEach((each) => each());
@@ -2794,7 +2824,10 @@ void main() {
         observer.disconnect();
         scheme.removeEventListener?.("change", run);
       };
-    }
+  }
+  function onThemeChange(repaint) {
+    repaints.add(repaint);
+    if (!unwatch) watchTheme();
     return () => {
       repaints.delete(repaint);
       if (repaints.size) return;
@@ -2995,6 +3028,7 @@ void main() {
     return new DOMRect(left, top, Math.max(box.right, to.right) - left, Math.max(box.bottom, to.bottom) - top);
   }
   function findBackdrop(element) {
+    if (!document.querySelector(`[${MARK}]`)) return null;
     const box = reach(element);
     const liveOnly = !!element.closest("dialog, [data-glisse-live]");
     const behind = (candidate) => (!liveOnly || !candidate.hasAttribute("data-glisse-viewport")) && !candidate.contains(element) && !element.contains(candidate) && !(candidate instanceof SVGElement && candidate.ownerSVGElement) && standsWithin(box, candidate);
@@ -3051,8 +3085,7 @@ void main() {
       sizes.observe(content);
     }
   }
-  function onBackdropChange(found) {
-    if (!watcher) {
+  function watchBackdrops() {
       watcher = new MutationObserver((records) => {
         if (finding || !records.some((record) => record.type === "attributes" || marked(record.addedNodes) || marked(record.removedNodes)))
           return;
@@ -3076,7 +3109,9 @@ void main() {
         settling = setTimeout(tell, STILL);
       });
       watchSizes();
-    }
+  }
+  function onBackdropChange(found) {
+    if (!watcher) watchBackdrops();
     finders.add(found);
     return () => {
       finders.delete(found);
@@ -3400,7 +3435,7 @@ void main() {
     const cached = selections.get(key);
     if (cached) return cached;
     const { displacement, highlight, brightHighlight, scale } = selectionMaps(shape);
-    const id = `glisse-selection-${selections.size}`;
+    const id = `glisse-selection-${nextSelectionId++}`;
     const box = { x: 0, y: 0, width, height };
     const filter = svg("filter", {
       id,
@@ -3433,8 +3468,9 @@ void main() {
       svg("feComposite", { in: "rg", in2: "b", operator: "arithmetic", k2: 1, k3: 1 })
     );
     container().append(filter);
-    const result = { filter: `url("#${id}")`, rim: `url("${highlight}")`, brightRim: `url("${brightHighlight}")` };
+    const result = { id, filter: `url("#${id}")`, rim: `url("${highlight}")`, brightRim: `url("${brightHighlight}")` };
     selections.set(key, result);
+    trimFiltersLater();
     return result;
   }
   function fitSelection(element, filtered) {
@@ -3758,6 +3794,7 @@ void main() {
       context.fillStyle = fade;
       context.fillRect(0, 0, 1, canvas.height);
       url = canvas.toDataURL();
+      if (ramps.size >= 128) ramps.delete(ramps.keys().next().value);
       ramps.set(key, url);
     }
     return url;
@@ -3790,7 +3827,9 @@ void main() {
       filter.append(
         boxed("feFlood", { "flood-color": "#000", result: `${name}band` }),
         svg("feComposite", { in: from, in2: `${name}band`, operator: "out", result: `${name}sharp` }),
-        svg("feComposite", { in: last2, in2: `${name}sharp`, operator: "arithmetic", k1: 0, k2: 1, k3: 1, k4: 0, result: `${name}done` })
+        // The blurred band and sharp body are disjoint. Use normal source-over
+        // compositing instead of an arithmetic filter across the full viewport.
+        svg("feComposite", { in: last2, in2: `${name}sharp`, operator: "over", result: `${name}done` })
       );
       return (depth, width, y) => {
         for (const part of parts2) {
@@ -3828,11 +3867,19 @@ void main() {
       let over2 = "";
       let most = 0;
       let by = 1;
+      let mirrored = null;
       const follow2 = () => {
         const to = element.scrollTop / by;
-        if (Math.abs(scroller.scrollTop - to) >= 1) scroller.scrollTop = to;
+        if (Math.abs(scroller.scrollTop - to) >= 1) {
+          scroller.scrollTop = to;
+          mirrored = scroller.scrollTop;
+        }
       };
       const lead = () => {
+        // Programmatic scroll events arrive asynchronously. Never feed a stale
+        // scrollbar position back into the native momentum scroll.
+        if (scroller.scrollTop === mirrored) return;
+        mirrored = null;
         const to = scroller.scrollTop * by;
         if (Math.abs(element.scrollTop - to) > by + 0.5) element.scrollTop = to;
       };
@@ -3901,14 +3948,11 @@ void main() {
       watch2();
       const changed = sized2 && typeof MutationObserver !== "undefined" ? new MutationObserver(watch2) : void 0;
       changed?.observe(element, { childList: true });
-      const freed = typeof MutationObserver !== "undefined" ? new MutationObserver(read) : void 0;
-      if (around.parentElement) freed?.observe(around.parentElement, { attributes: true, attributeFilter: ["data-top"] });
       return () => {
         element.removeEventListener("scroll", scrolled);
         scroller.removeEventListener("scroll", lead);
         sized2?.disconnect();
         changed?.disconnect();
-        freed?.disconnect();
         within2?.filter.remove();
         around.style.removeProperty("--lg-edge-top");
         around.style.removeProperty("--lg-edge-bottom");
@@ -4757,7 +4801,6 @@ void main() {
   function mountSheet(root, onClosed) {
     const panel = root.querySelector(".lg-sheet-panel");
     const scrim = root.querySelector(".lg-sheet-scrim");
-    const body = root.querySelector(".lg-sheet-body");
     if (!panel || !scrim) return mountDialog(root, onClosed);
     try {
       if (!root.open && typeof root.showModal === "function") root.showModal();
@@ -4765,7 +4808,6 @@ void main() {
     } catch {
       root.setAttribute("open", "");
     }
-    panel.dataset.top = "";
     const unlock = lockBodyScroll();
     let closedY = Math.max(360, window.innerHeight - panel.offsetTop + 48);
     let currentY = closedY;
@@ -4784,7 +4826,6 @@ void main() {
       openFrame = 0;
       spring.stop();
       ro.disconnect();
-      panel.removeEventListener("touchmove", onTouchMove);
       panel.removeEventListener("click", onPanelClickCapture, true);
       window.removeEventListener("pointermove", onWindowPointerMove);
       window.removeEventListener("pointerup", endDrag);
@@ -4827,40 +4868,22 @@ void main() {
     };
     let drag = null;
     let swallowClick = false;
-    let lastBodyScroll = -Infinity;
-    const hasScrolledAncestor = (node) => {
-      for (let el = node; el && el !== panel; el = el.parentElement) {
-        if (el.scrollTop > 1) return true;
-      }
-      return !!(body && body.scrollTop > 1);
-    };
-    body?.addEventListener("scroll", () => {
-      lastBodyScroll = performance.now();
-      if (body) panel.toggleAttribute("data-top", body.scrollTop <= 1);
-    }, { capture: true, passive: true });
     panel.addEventListener("pointerdown", (e) => {
       if (!e.isPrimary || e.button !== 0 || leaving || !dismissible()) return;
       const target = e.target;
+      if (!target.closest('.lg-sheet-handle, .lg-sheet-bar')) return;
       if (target.closest("button:not(.lg-sheet-handle), input, select, textarea, a[href], .lg-segmented, .lg-switch")) return;
-      const inBody = !!(body && body.contains(target));
-      if (inBody && (hasScrolledAncestor(target) || performance.now() - lastBodyScroll < 100)) return;
       drag = {
         id: e.pointerId,
-        target,
         startY: e.clientY,
         baseY: currentY,
         active: false,
-        trail: [[e.clientY, performance.now()]],
-        inBody
+        trail: [[e.clientY, performance.now()]]
       };
     });
     const claimDrag = (dy) => {
       if (!drag || drag.active) return !!drag?.active;
       if (Math.abs(dy) < 5) return false;
-      if (drag.inBody && (dy < 0 || hasScrolledAncestor(drag.target))) {
-        drag = null;
-        return false;
-      }
       drag.active = true;
       try {
         panel.setPointerCapture(drag.id);
@@ -4869,22 +4892,12 @@ void main() {
       panel.dataset.dragging = "";
       return true;
     };
-    const onTouchMove = (e) => {
-      if (!drag) return;
-      if (!drag.active && e.touches?.length) {
-        claimDrag(e.touches[0].clientY - drag.startY);
-      }
-      if (drag?.active && e.cancelable) {
-        e.preventDefault();
-      }
-    };
     const onPanelClickCapture = (e) => {
       if (!swallowClick) return;
       swallowClick = false;
       e.preventDefault();
       e.stopPropagation();
     };
-    panel.addEventListener("touchmove", onTouchMove, { passive: false });
     panel.addEventListener("click", onPanelClickCapture, true);
     const onWindowPointerMove = (e) => {
       if (!drag || e.pointerId !== drag.id) return;
@@ -4915,7 +4928,7 @@ void main() {
       const vy = (last2[0] - first[0]) / dt * 1e3;
       const flickVelocityMs = (last2[0] - first[0]) / dt;
       measure2();
-      if (flickVelocityMs > 0.4 || currentY > Math.min(160, closedY * 0.25)) {
+      if (e.type !== 'pointercancel' && (flickVelocityMs > 0.4 || currentY > Math.min(160, closedY * 0.25))) {
         requestClose(Math.max(0, vy));
       } else {
         spring.tune(380, 31);
@@ -5207,6 +5220,7 @@ void main() {
     observerStarted = true;
     const observer = new MutationObserver((records) => {
       let needsSchedule = false;
+      const sync = new Set();
       for (const record of records) {
         if (record.type === "childList") {
           for (const node of record.addedNodes) {
@@ -5230,10 +5244,10 @@ void main() {
             if (record.attributeName === "data-selected" || record.attributeName === "aria-checked" || record.attributeName === "aria-selected" || record.attributeName === "class") {
               const bar = record.target.closest(".lg-segmented, .lg-tab-bar");
               if (bar && segmentedControllers.has(bar)) {
-                segmentedControllers.get(bar).sync();
+                sync.add(segmentedControllers.get(bar));
               }
               if (record.target.classList.contains("lg-switch") && switchControllers.has(record.target)) {
-                switchControllers.get(record.target).sync();
+                sync.add(switchControllers.get(record.target));
               }
             }
             if (record.attributeName === "data-interactive") {
@@ -5251,6 +5265,7 @@ void main() {
           }
         }
       }
+      for (const controller of sync) controller.sync();
       if (needsSchedule) scheduleScan();
     });
     observer.observe(document.body, {

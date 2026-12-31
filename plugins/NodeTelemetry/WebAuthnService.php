@@ -70,15 +70,8 @@ class WebAuthnService
 
     public static function resolveRpId(Request $request): string
     {
-        $configuredHost = strtolower(trim((string) parse_url((string) admin_setting('app_url', ''), PHP_URL_HOST)));
-        if ($configuredHost !== '' && (in_array($configuredHost, ['localhost', '127.0.0.1'], true) || preg_match('/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/', $configuredHost))) {
-            return $configuredHost;
-        }
-        $host = strtolower(trim((string) $request->getHost()));
-        if ($host !== '' && (in_array($host, ['localhost', '127.0.0.1'], true) || preg_match('/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/', $host))) {
-            return $host;
-        }
-        return 'example.com';
+        return \Plugin\PanelHosts::current($request)
+            ?? throw new \RuntimeException('不支持此登录域名');
     }
 
     public static function verifyOrigin(string $origin, string $rpId): bool
@@ -412,6 +405,9 @@ class WebAuthnService
 
         $expectedChallenge = (string) $cached['challenge'];
         $rpId = (string) $cached['rp_id'];
+        if ($rpId !== self::resolveRpId($request)) {
+            throw new \RuntimeException('请在发起验证的域名下完成操作');
+        }
 
         $resp = $payload['response'] ?? [];
         if (!is_array($resp) || empty($resp['clientDataJSON']) || empty($resp['attestationObject'])) {
@@ -612,6 +608,9 @@ class WebAuthnService
 
         $expectedChallenge = (string) $cached['challenge'];
         $rpId = (string) $cached['rp_id'];
+        if ($rpId !== self::resolveRpId($request)) {
+            throw new \RuntimeException('请在发起验证的域名下完成操作');
+        }
 
         $credId = trim((string) ($payload['id'] ?? ''));
         $resp = $payload['response'] ?? [];

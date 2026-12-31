@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tsubasa 节点 · Xboard</title>
+<style>
+body{max-width:860px;margin:6vh auto;padding:0 20px;background:#f5f7fa;color:#162339;font:16px/1.7 system-ui}header,article,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,footer{justify-content:space-between}article,form{padding:20px;margin:12px 0;background:white;border:1px solid #dae3ed;border-radius:14px}article span{flex:1;min-width:180px;overflow-wrap:anywhere}button,input,select{font:inherit;padding:6px 12px;border:1px solid #cad5e2;border-radius:7px;background:white}button{cursor:pointer;color:#155468}button.primary{background:#075c67;color:white}input:not([type=checkbox]),select{width:100%;box-sizing:border-box}label{display:block;margin:12px 0}small,p{color:#53657d}output{color:#b13424}h1{font-size:24px}h2{font-size:18px}
+</style>
+<header><h1>Xboard / Tsubasa 节点</h1><button id="add" class="primary" disabled>＋ 新建节点</button></header>
+<output role="status"></output><main></main>
+<form hidden><h2></h2><label>名称<input name="name" required maxlength="80"></label>
+<label>服务模式<select name="mode"><option value="udp">UDP 端口转发</option><option value="tun">TUN 网关 · Yamabiko</option></select></label>
+<label>监听端口<input name="server_port" type="number" min="1" max="65535" required></label>
+<label id="dest">上游 IP 和端口<input name="upstream" placeholder="127.0.0.1:51820"></label>
+<label>隧道密码<input name="password" type="password" autocomplete="new-password" minlength="16" maxlength="256" placeholder="至少 16 位，编辑时留空保留原密码"></label>
+<label><input type="checkbox" name="fec"> 前向纠错（FEC）</label><label><input type="checkbox" name="enabled"> 启用</label>
+<footer><button type="button" id="cancel">取消</button><button class="primary">保存节点</button></footer></form>
+<p>后端选择 tsubasa 并填写本页 ID 和 Xboard 节点通信密钥。TUN 模式还需在后端设置网关 CIDR。隧道密码由两端共享，独立于面板用户订阅。</p>
+<script>
+const $=s=>document.querySelector(s), form=$('form'), f=form.elements, out=$('output');
+let current;
+async function request(method='GET',id='',body){
+  const auth=JSON.parse(localStorage.getItem('XBOARD_ACCESS_TOKEN')||'{}');
+  if(!auth.value || auth.expire && auth.expire<Date.now())throw Error('请先在同域名的 Xboard 管理后台登录，然后刷新此页。');
+  const r=await fetch('/api/v1/tsubasa/nodes'+(id?'/'+id:''),{method,redirect:'error',headers:{Authorization:auth.value,Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!r.ok)throw Error(r.status===403?'需要管理员权限':(await r.json()).message||`请求失败 ${r.status}`);
+  if(r.status!==204)return r.json();
+}
+function show(e){out.textContent=e.message}
+function mode(){const udp=f.mode.value==='udp';$('#dest').hidden=!udp;f.upstream.required=udp}
+function edit(n={mode:'udp',server_port:15300,fec:true,enabled:true}){
+  current=n.id;form.hidden=false;out.textContent='';$('h2').textContent=current?'编辑节点 #'+current:'新建节点';
+  for(const k of ['name','mode','server_port','upstream'])f[k].value=n[k]??'';
+  for(const k of ['fec','enabled'])f[k].checked=!!n[k];
+  f.password.required=!current;f.password.value='';mode();f.name.focus();
+}
+async function load(){
+  const nodes=await request();$('main').replaceChildren();$('#add').disabled=false;
+  for(const n of nodes){
+    const row=document.createElement('article'), desc=document.createElement('span');
+    desc.textContent=`#${n.id}  ${n.name} · ${n.mode.toUpperCase()} ${n.server_port} · ${n.enabled?'启用':'停用'} · ${n.last_pull?'拉取于 '+new Date(n.last_pull*1000).toLocaleTimeString():'近期未拉取'}`;
+    row.append(desc);
+    for(const [label,action] of [['编辑',()=>edit(n)],['删除',async()=>{if(confirm(`删除节点 #${n.id}？`)){await request('DELETE',n.id);form.hidden=true;await load()}}]]){
+      const b=document.createElement('button');b.textContent=label;b.onclick=()=>Promise.resolve(action()).catch(show);row.append(b);
+    }
+    $('main').append(row);
+  }
+}
+$('#add').onclick=()=>edit();$('#cancel').onclick=()=>{form.hidden=true;form.reset()};f.mode.onchange=mode;
+form.onsubmit=async e=>{
+  e.preventDefault();const data=Object.fromEntries(new FormData(form));
+  data.fec=f.fec.checked;data.enabled=f.enabled.checked;if(!data.password)delete data.password;if(data.mode==='tun')delete data.upstream;
+  try{await request(current?'PUT':'POST',current,data);form.reset();form.hidden=true;out.textContent='';await load()}catch(e){show(e)}
+};
+load().catch(show);
+</script></html>

@@ -2,9 +2,9 @@
 
 [简体中文](./README.md) | [English](./README.en.md) | **日本語** | [Русский](./README.ru.md) | [العربية](./README.ar.md)
 
-上流の [cedar2025/Xboard](https://github.com/cedar2025/Xboard)（`compose` デプロイ方式）をベースにしたカスタムディストリビューションです。9 つの独自プラグイン（`plugins/`）、`LiquidGlass` および `MailCraft` ユーザーパネルテーマ（`storage/theme/`）、Docker Compose のセキュリティ・パフォーマンス調整、および Nginx リバースプロキシ／セキュリティテンプレート（`deploy/nginx/`）を含みます。
+上流の [cedar2025/Xboard](https://github.com/cedar2025/Xboard)（`compose` デプロイ方式）をベースにしたカスタムディストリビューションです。11 つの独自プラグイン（`plugins/`）、`LiquidGlass` および `MailCraft` ユーザーパネルテーマ（`storage/theme/`）、Docker Compose のセキュリティ・パフォーマンス調整、および Nginx リバースプロキシ／セキュリティテンプレート（`deploy/nginx/`）を含みます。
 
-> **注記**：本リポジトリにはカスタマイズ層、Compose テンプレート、`.env.example`、およびデプロイ設定のみが含まれます。Xboard 本体のランタイムは上流コンテナイメージ `ghcr.io/cedar2025/xboard:latest` から提供されます。
+> LiquidGlass に切り替える前に HTTPS を設定し、`NodeTelemetry` をインストールして有効にしてから、Xboard を再起動してください。テーマはこのプラグインが発行する HttpOnly セッションを使用します。
 
 ---
 
@@ -47,7 +47,7 @@ curl -fsSL https://raw.githubusercontent.com/winterlzd/Xboard-rev/main/deploy/in
 
 ### 2. カスタムプラグイン（`plugins/`）
 
-9 つのプラグインはすべて難読化なしの PHP + バニラ JS で実装され、`./plugins:/www/plugins` により自動読み込みされます：
+11 つのプラグインはすべて難読化なしの PHP + バニラ JS で実装され、`./plugins:/www/plugins` により自動読み込みされます：
 
 | プラグイン | 識別子 | 種別 | 概要 |
 | :--- | :--- | :--- | :--- |
@@ -55,6 +55,8 @@ curl -fsSL https://raw.githubusercontent.com/winterlzd/Xboard-rev/main/deploy/in
 | **InviteManager** | `invite_manager` | `feature` | 招待コード・招待リンクの生成、有効化切替、コピー、一括整理を行う管理 UI（`assets/admin-invite-manager.js`）および API（`mc_invite_meta`）。 |
 | **LandingProxy** | `landing_proxy` | `feature` | 外部 SOCKS5/HTTP ランディングプロキシ管理 UI（`assets/admin-landing-proxy.js`）と API（`mc_landing_proxies`）。グループ権限およびチェーンプロキシ注入に対応。 |
 | **NodeTelemetry** | `node_telemetry` | `feature` | ノードのオンライン状態／CPU／メモリ／3キャリア遅延計測テレメトリ（`mc_stat_user_archive`、`mc_node_health_slots`、`mc_node_latency_log`）、GeoIP・マップ API、および WebAuthn/Passkey ログイン・管理（`mc_user_passkeys`）。 |
+| **ZdMachineBindings** | `zd_machine_bindings` | `feature` | 表示対象ノードにマシン ID、名前、プロトコルタグを追加します。有効化する前にマシン名を確認してください。 |
+| **Tsubasa** | `tsubasa` | `feature` | `/api/v1/tsubasa/console` で UDP トンネルと TUN ゲートウェイを管理します。ユーザーグループ別の購読には[専用ビルド](./deploy/tsubasa/README.md)が必要です。 |
 | **ResetCard** | `reset_card` | `feature` | ユーザー向けトラフィックリセットカードと管理者の付与／取消 UI（`assets/admin-reset-card.js`、`mc_reset_cards`、`mc_reset_card_grants`、`mc_user_reset_anchors`）。 |
 | **RuleStudio** | `rule_studio` | `feature` | Clash Meta / Sing-Box 向けクラウドルーティングルールエディタ、ビジュアルチェーンプロキシビルダー（`mc_chain_virtual_users`）、サブスクリプショントークン（`mc_sub_tokens`）、月次レポート（`mc_cyber_reports`、`mc_user_region_traffic`、`mc_user_rule_studio`）。 |
 | **UserWallpaper** | `user_wallpaper` | `feature` | ユーザーごとに有効なカスタム壁紙の外部 URL をマイページから設定できる機能（`mc_user_wallpaper` テーブル。画像ファイル自体は保存せず URL のみを保持）。 |
@@ -89,6 +91,6 @@ curl -fsSL https://raw.githubusercontent.com/winterlzd/Xboard-rev/main/deploy/in
 4. **DodoPayments Webhook シークレット**：
    - Xboard 管理画面 → 決済設定に Dodo API キーと Standard Webhooks 署名シークレット（`whsec_...`）を設定し、Dodo 側の Webhook 送信先を `https://<your-domain>/api/v1/guest/payment/notify/DodoPayments/<uuid>` に指定してください。詳細は [plugins/DodoPayments/README.md](./plugins/DodoPayments/README.md) を参照してください。
 5. **WebAuthn RP ID / Origin と CORS（`NodeTelemetry`）**：
-   - **管理画面 → システム設定 → サイト URL（`app_url`）** に公開 URL `https://<your-domain>` を設定してください。`NodeTelemetry` は `app_url` から `cors.allowed_origins` と WebAuthn RP ID（`WebAuthnService::resolveRpId`）を自動導出します（未設定時はリクエスト Host または `example.com` にフォールバックします）。
+   - `app_url` に HTTPS のパネル URL（ポート 443）を設定します。追加の信頼済みホスト名は `XB_PANEL_HOSTS` にカンマ区切りで指定し、各ホストに Nginx を設定してください。パスキーとブラウザセッションは登録したホスト名のみで利用できます。
 6. **テーマ内のクライアントダウンロードリンク（`LiquidGlass` / `MailCraft`）**：
    - 独自のクライアント配布バイナリをホストする場合は、`storage/theme/LiquidGlass/assets/app.js` および `storage/theme/MailCraft/assets/app.js` 内のプレースホルダー URL（`https://downloads.example.com/...`、`https://pan.example.com/...`）を更新してください。

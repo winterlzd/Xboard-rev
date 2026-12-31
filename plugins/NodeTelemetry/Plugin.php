@@ -12,6 +12,9 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 
+require_once __DIR__ . '/../PanelHosts.php';
+require_once __DIR__ . '/PanelSecurity.php';
+
 class Plugin extends AbstractPlugin
 {
     public const HISTORY_PREFIX = 'NODE_TELEMETRY_HIST_';
@@ -28,21 +31,10 @@ class Plugin extends AbstractPlugin
 
     public function boot(): void
     {
-        $origins = [];
-        try {
-            $appUrl = trim((string) admin_setting('app_url', ''));
-            if ($appUrl !== '') {
-                $parsed = parse_url($appUrl);
-                if (!empty($parsed['scheme']) && !empty($parsed['host'])) {
-                    $origins[] = strtolower($parsed['scheme'] . '://' . $parsed['host'] . (!empty($parsed['port']) ? ':' . $parsed['port'] : ''));
-                }
-            }
-        } catch (\Throwable $e) {
-        }
-        if ($origins === []) {
-            $origins = ['https://example.com'];
-        }
-        config(['cors.allowed_origins' => array_values(array_unique($origins))]);
+        app('router')->prependMiddlewareToGroup('api', PanelSecurity::class);
+        $this->filter('traffic.process.before', [PanelSecurity::class, 'traffic'], 1);
+        $origins = array_map(static fn ($host) => 'https://' . $host, \Plugin\PanelHosts::allowed());
+        config(['cors.allowed_origins' => $origins]);
     }
 
     public function schedule(Schedule $schedule): void

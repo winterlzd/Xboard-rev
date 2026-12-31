@@ -26,6 +26,9 @@ services:
       - ENABLE_HORIZON=true
       - docker=true
       - OCTANE_WORKERS=2
+      - XB_PANEL_HOSTS=${XB_PANEL_HOSTS:-}
+      - XB_BRUTAL_NODES=${XB_BRUTAL_NODES:-}
+      - XB_IPV6_PREFER_HOSTS=${XB_IPV6_PREFER_HOSTS:-}
 
 volumes:
   redis-data:

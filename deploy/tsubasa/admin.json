@@ -1,0 +1,22 @@
+[
+  [
+    5645082,
+    ".Tsubasa=\"tsubasa\",e"
+  ],
+  [
+    5645441,
+    ",{type:\"tsubasa\",label:\"Tsubasa\"}"
+  ],
+  [
+    5645632,
+    ",tsubasa:\"#087E83\""
+  ],
+  [
+    6185172,
+    "tsubasa:{schema:py({tun_address:cy().default(\"10.90.0.1/24\")}),component:({form:e})=>Q.jsxs(\"div\",{className:\"space-y-2\",children:[Q.jsx($y,{control:e.control,name:\"tun_address\",render:({field:e})=>Q.jsxs(Gy,{children:[Q.jsx(Zy,{children:\"Tsubasa · TUN 网关\"}),Q.jsx(Yy,{children:Q.jsx(u8e,{...e,placeholder:\"10.90.0.1/24\"})})]})}),Q.jsx(\"p\",{className:\"text-xs text-muted-foreground\",children:\"使用独立私网 x.x.x.1/24，后端填写相同网关。按权限组同步用户，单节点最多 64 人。服务端口使用 UDP。\"})]})},"
+  ],
+  [
+    6221582,
+    ",{value:iqt.Tsubasa,label:\"Tsubasa\",color:sqt.tsubasa}"
+  ]
+]

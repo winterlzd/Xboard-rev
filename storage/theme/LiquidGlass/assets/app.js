@@ -72,6 +72,7 @@
         return;
       }
       if (!ALLOWED_TAGS.has(tag)) {
+        Array.from(node.childNodes).forEach(cleanNode);
         const frag = doc.createDocumentFragment();
         while (node.firstChild) {
           const child = node.firstChild;
@@ -89,12 +90,7 @@
           node.removeAttribute(attr.name);
           continue;
         }
-        if (name === 'style') {
-          if (/url\s*\(|expression\s*\(|javascript:|behavior:/i.test(val)) {
-            node.removeAttribute(attr.name);
-          }
-          continue;
-        }
+        if (name === 'style') { node.removeAttribute(attr.name); continue; }
         if (tag === 'A' && name === 'href') {
           if (!isSafeHref(val, false)) node.removeAttribute(attr.name);
           continue;
@@ -780,47 +776,66 @@
   /* -------------------- Auth Storage & HTTP Client -------------------- */
   function getCookie(name) {
     const m = document.cookie.match(new RegExp('(?:^|; )' + name.replace(/([$?*|{}()[\]\\/+^])/g, '\\$1') + '=([^;]*)'));
-    return m ? decodeURIComponent(m[1]) : null;
+    try { return m ? decodeURIComponent(m[1]) : null; } catch (_) { return null; }
   }
   function setCookie(name, value, maxAgeSec) {
     const secureFlag = window.location.protocol === 'https:' ? '; Secure' : '';
     document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=${maxAgeSec}; SameSite=Lax${secureFlag}`;
   }
-  function getAuthToken() {
-    try {
-      const local = localStorage.getItem('xb_auth_data') || localStorage.getItem('authorization');
-      if (local) return local;
-    } catch (e) {}
-    return getCookie('access_token');
-  }
-  function setAuthToken(authData) {
-    try { localStorage.setItem('xb_auth_data', authData); } catch (e) {}
-    setCookie('access_token', authData, 86400 * 30);
-  }
-  function clearAuthToken() {
+  // Only a random, non-authorizing UI marker is visible to this page.
+  let sessionMarker = getCookie('__Host-xb-ui');
+  function clearLegacyCredentials() {
     try {
       localStorage.removeItem('xb_auth_data');
-      localStorage.removeItem('authorization');
+      if (localStorage.getItem('authorization') === getCookie('access_token')) localStorage.removeItem('authorization');
     } catch (e) {}
     setCookie('access_token', '', 0);
   }
+  function acceptSession(data) {
+    sessionMarker = getCookie('__Host-xb-ui');
+    if (!data?.browser_session || !sessionMarker) throw new Error('无法建立安全会话，请启用 Cookie 后刷新页面');
+    clearLegacyCredentials();
+  }
+  function clearAuthToken() {
+    if (getCookie('__Host-xb-ui') === sessionMarker) setCookie('__Host-xb-ui', '', 0);
+    sessionMarker = null;
+    clearLegacyCredentials();
+  }
+  async function migrateSession() {
+    if (sessionMarker) { clearLegacyCredentials(); return; }
+    let legacy = getCookie('access_token');
+    try { legacy = localStorage.getItem('xb_auth_data') || legacy; } catch (_) {}
+    if (!legacy) return;
+    try {
+      const response = await fetch('/api/v1/user/browser-session', {
+        method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'error',
+        headers: { Accept: 'application/json', 'X-XB-Client': 'LiquidGlass', Authorization: legacy }
+      });
+      if (response.ok) acceptSession((await response.json()).data);
+      else if ([401,403].includes(response.status)) clearLegacyCredentials();
+    } catch (_) { toast('旧会话迁移未完成，请刷新或重新登录', 'info'); }
+  }
+  function checkSessionTab() {
+    if (!document.hidden && sessionMarker !== getCookie('__Host-xb-ui')) location.reload();
+  }
+  window.addEventListener('pageshow', checkSessionTab);
+  document.addEventListener('visibilitychange', checkSessionTab);
 
-  async function api(path, { method = 'GET', body = null, auth = true } = {}) {
-    const headers = { 'Accept': 'application/json' };
+  async function api(path, { method = 'GET', body = null, auth = true, signal, cache } = {}) {
+    if (new URL(path, location.href).origin !== location.origin) throw new Error('仅允许同源面板请求');
+    const headers = { 'Accept': 'application/json', 'X-XB-Client': 'LiquidGlass' };
     if (body !== null) headers['Content-Type'] = 'application/json';
-    if (auth) {
-      const tk = getAuthToken();
-      if (tk) headers['Authorization'] = tk;
-    }
+    if (auth && sessionMarker) headers['X-XB-Session'] = sessionMarker;
     const resp = await fetch(path, {
       method,
       headers,
+      signal, cache: cache || 'no-store', credentials: 'same-origin', redirect: 'error',
       body: body !== null ? JSON.stringify(body) : null
     });
     if (resp.status === 403 || resp.status === 401) {
       let errJson = null;
       try { errJson = await resp.json(); } catch (e) {}
-      if (auth) {
+      if (auth && resp.status === 401 && headers['X-XB-Session'] === sessionMarker) {
         clearAuthToken();
         state.user = null;
         navigate('#/login');
@@ -830,6 +845,7 @@
     const json = await resp.json().catch(() => ({}));
     if (!resp.ok || json.status === 'fail') {
       const firstValidation = json?.errors ? Object.values(json.errors)[0]?.[0] : null;
+      if (resp.status >= 500) throw new Error('服务暂时不可用，请稍后刷新确认操作结果');
       throw new Error(firstValidation || json?.message || `请求失败 (${resp.status})`);
     }
     return json;
@@ -1086,7 +1102,7 @@
       auth: false
     });
 
-    setAuthToken(verifyRes.data.auth_data);
+    acceptSession(verifyRes.data);
     toast('Passkey 验证成功，欢迎回来', 'success');
     await bootstrapUserSession();
     navigate('#/dashboard');
@@ -1380,7 +1396,7 @@
             body: { email, password },
             auth: false
           });
-          setAuthToken(res.data.auth_data);
+          acceptSession(res.data);
           toast('登录成功，欢迎回来', 'success');
           await bootstrapUserSession();
           navigate('#/dashboard');
@@ -1400,7 +1416,7 @@
             body: payload,
             auth: false
           });
-          setAuthToken(res.data.auth_data);
+          acceptSession(res.data);
           toast('账号注册成功', 'success');
           await bootstrapUserSession();
           navigate('#/dashboard');
@@ -1542,7 +1558,12 @@
     });
   }
 
-  function performLogout() {
+  async function performLogout() {
+    try {
+      await api('/api/v1/user/browser-logout', { method: 'POST' });
+    } catch (err) {
+      if (sessionMarker) { toast('退出未完成，请检查网络后重试', 'error'); return; }
+    }
     clearAuthToken();
     applyUserWallpaper('');
     state.user = null;
@@ -1557,8 +1578,8 @@
     state.resetCardPanelOpen = false;
     state.resetCardBusyId = null;
     syncDesktopAiWidget();
-    toast('已安全退出登录', 'info');
-    navigate('#/login');
+    history.replaceState(null, '', location.pathname + '#/login');
+    location.reload();
   }
 
   if (window.matchMedia) {
@@ -1632,7 +1653,7 @@
 
     const userInitial = esc((u.email || SITE_NAME || 'U').trim().charAt(0).toUpperCase());
     const avatarHtml = u.avatar_url
-      ? `<img src="${esc(u.avatar_url)}" alt="" onerror="this.style.display='none'" />`
+      ? `<img src="${esc(u.avatar_url)}" alt="" referrerpolicy="no-referrer" />`
       : `<span class="user-avatar-fallback" aria-hidden="true">${userInitial}</span>`;
 
     const mobileTabs = [
@@ -1931,13 +1952,12 @@
       key: 'windows',
       label: 'Windows',
       short: 'Win',
-      clientName: 'FlClash',
+      clientName: 'zdClash',
       altClientName: 'v2rayN',
       importType: 'clash',
-      importLabel: '一键导入 FlClash / Clash',
-      // TODO: Replace downloads.example.com with your own client binary mirror URLs
-      downloadUrl: 'https://downloads.example.com/FlClash-0.9.4-windows-amd64-setup.exe',
-      downloadLabel: '下载 FlClash (.exe)',
+      importLabel: '一键导入 zdClash / Clash',
+      downloadUrl: 'https://downloads.example.com/zdClash-0.9.8-windows-amd64-setup.exe',
+      downloadLabel: '下载 zdClash (.exe)',
       altUrl: 'https://downloads.example.com/v2rayN-windows-64.zip',
       altLabel: 'v2rayN'
     },
@@ -1945,12 +1965,12 @@
       key: 'macos',
       label: 'macOS',
       short: 'Mac',
-      clientName: 'FlClash',
+      clientName: 'zdClash',
       altClientName: 'v2rayN',
       importType: 'clash',
-      importLabel: '一键导入 FlClash / Clash',
-      downloadUrl: 'https://downloads.example.com/FlClash-0.9.4-macos-arm64.dmg',
-      downloadLabel: '下载 FlClash (.dmg)',
+      importLabel: '一键导入 zdClash / Clash',
+      downloadUrl: 'https://downloads.example.com/zdClash-0.9.8-macos-arm64.dmg',
+      downloadLabel: '下载 zdClash (.dmg)',
       altUrl: 'https://downloads.example.com/v2rayN-macos-64.zip',
       altLabel: 'v2rayN'
     },
@@ -1971,12 +1991,12 @@
       key: 'android',
       label: 'Android',
       short: '安卓',
-      clientName: 'FlClash',
+      clientName: 'zdClash',
       altClientName: 'v2rayNG',
       importType: 'clash',
-      importLabel: '一键导入 FlClash / Clash',
-      downloadUrl: 'https://downloads.example.com/FlClash-0.9.4-android-arm64.apk',
-      downloadLabel: '下载 FlClash (.apk)',
+      importLabel: '一键导入 zdClash / Clash',
+      downloadUrl: 'https://downloads.example.com/zdClash-0.9.8-preview-android-arm64.apk',
+      downloadLabel: '下载 zdClash (.apk)',
       altUrl: 'https://downloads.example.com/v2rayNG_1.10.32_universal.apk',
       altLabel: 'v2rayNG'
     },
@@ -1984,12 +2004,12 @@
       key: 'linux',
       label: 'Linux',
       short: 'Linux',
-      clientName: 'FlClash',
+      clientName: 'zdClash',
       altClientName: 'Sing-box',
       importType: 'clash',
-      importLabel: '一键导入 FlClash / Clash',
-      downloadUrl: 'https://downloads.example.com/FlClash-0.9.4-linux-amd64.AppImage',
-      downloadLabel: '下载 FlClash (.AppImage)',
+      importLabel: '一键导入 zdClash / Clash',
+      downloadUrl: 'https://downloads.example.com/zdClash-0.9.8-linux-amd64.AppImage',
+      downloadLabel: '下载 zdClash (.AppImage)',
       altUrl: '',
       altLabel: ''
     }
@@ -2203,7 +2223,7 @@
               展开全部客户端导入 (6) ▾
             </button>
             <div class="client-grid" id="bento-all-clients" style="display:none;margin-top:10px;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;">
-              <button type="button" class="lg-glass lg-button" data-size="sm" style="justify-content:flex-start;" data-import="clash"><span class="client-dot"></span>Clash/FlClash</button>
+              <button type="button" class="lg-glass lg-button" data-size="sm" style="justify-content:flex-start;" data-import="clash"><span class="client-dot"></span>Clash/zdClash</button>
               <button type="button" class="lg-glass lg-button" data-size="sm" style="justify-content:flex-start;" data-import="shadowrocket"><span class="client-dot"></span>Shadowrocket</button>
               <button type="button" class="lg-glass lg-button" data-size="sm" style="justify-content:flex-start;" data-import="v2rayng"><span class="client-dot"></span>v2rayNG</button>
               <button type="button" class="lg-glass lg-button" data-size="sm" style="justify-content:flex-start;" data-import="singbox"><span class="client-dot"></span>Sing-box</button>
@@ -3319,7 +3339,9 @@
               await bootstrapUserSession();
               navigate('#/dashboard');
             } else if (res.type === 1 && res.data) {
-              window.location.href = res.data;
+              const payUrl = new URL(res.data, location.origin);
+              if (payUrl.protocol !== 'https:') throw new Error('支付链接无效，请联系管理员');
+              window.location.assign(payUrl.href);
             } else if (res.type === 0 && res.data) {
               const svg = window.MailCraftQR ? window.MailCraftQR.toSVG(res.data, 210) : '';
               openModal({
@@ -3776,20 +3798,17 @@
     const rulerTagText = modal.querySelector('#nl-ruler-tag-text');
 
     if (svgEl && stageEl && pts.length > 0) {
-      let cachedSvgRect = null;
-      let cachedStageRect = null;
       let lastIdx = -1;
       let tipW = 180;
       let tipH = 105;
       let hoverRaf = 0;
       let pendingX = 0;
       let pendingY = 0;
-      const invalidateRects = () => {
-        cachedSvgRect = null;
-        cachedStageRect = null;
-      };
       const updateHover = (clientX, clientY) => {
-        const rect = cachedSvgRect || (cachedSvgRect = svgEl.getBoundingClientRect());
+        // Read both boxes before writing, once per hover frame. No window roots for detached charts.
+        if (!svgEl.isConnected) return;
+        const rect = svgEl.getBoundingClientRect();
+        const stageRect = stageEl.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
         const svgX = ((clientX - rect.left) / rect.width) * W;
         const svgY = ((clientY - rect.top) / rect.height) * H;
@@ -3837,7 +3856,6 @@
           tipEl.classList.add('visible');
         }
 
-        const stageRect = cachedStageRect || (cachedStageRect = stageEl.getBoundingClientRect());
         const relX = clientX - stageRect.left;
         const relY = clientY - stageRect.top;
         const leftPos = (relX + 16 + tipW > stageRect.width - 54) ? Math.max(6, relX - tipW - 14) : (relX + 14);
@@ -3871,18 +3889,14 @@
         tipEl.classList.remove('visible');
       };
 
-      svgEl.addEventListener('mouseenter', invalidateRects);
       svgEl.addEventListener('mousemove', (e) => scheduleHover(e.clientX, e.clientY));
       svgEl.addEventListener('mouseleave', hideHover);
       svgEl.addEventListener('touchstart', (e) => {
-        invalidateRects();
         if (e.touches[0]) scheduleHover(e.touches[0].clientX, e.touches[0].clientY);
       }, { passive: true });
       svgEl.addEventListener('touchmove', (e) => {
         if (e.touches[0]) scheduleHover(e.touches[0].clientX, e.touches[0].clientY);
       }, { passive: true });
-      window.addEventListener('scroll', invalidateRects, { passive: true, capture: true });
-      window.addEventListener('resize', invalidateRects, { passive: true });
     }
 
     // Bind latency trend hover
@@ -3895,20 +3909,16 @@
     const latRulerTxt = modal.querySelector('#nlat-ruler-tag-text');
 
     if (latSvg && latStage && latPts.length > 0) {
-      let cachedLatSvgRect = null;
-      let cachedLatStageRect = null;
       let lastLatIdx = -1;
       let latTipW = 190;
       let latTipH = 110;
       let latRaf = 0;
       let pendingLatX = 0;
       let pendingLatY = 0;
-      const invalidateLatRects = () => {
-        cachedLatSvgRect = null;
-        cachedLatStageRect = null;
-      };
       const updateLatHover = (clientX, clientY) => {
-        const rect = cachedLatSvgRect || (cachedLatSvgRect = latSvg.getBoundingClientRect());
+        if (!latSvg.isConnected) return;
+        const rect = latSvg.getBoundingClientRect();
+        const stageRect = latStage.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
         const svgX = ((clientX - rect.left) / rect.width) * W;
         const svgY = ((clientY - rect.top) / rect.height) * H;
@@ -3953,7 +3963,6 @@
           latTip.classList.add('visible');
         }
 
-        const stageRect = cachedLatStageRect || (cachedLatStageRect = latStage.getBoundingClientRect());
         const relX = clientX - stageRect.left;
         const relY = clientY - stageRect.top;
         const leftPos = (relX + 16 + latTipW > stageRect.width - 54) ? Math.max(6, relX - latTipW - 14) : (relX + 14);
@@ -3985,21 +3994,201 @@
         latTip.classList.remove('visible');
       };
 
-      latSvg.addEventListener('mouseenter', invalidateLatRects);
       latSvg.addEventListener('mousemove', (e) => scheduleLatHover(e.clientX, e.clientY));
       latSvg.addEventListener('mouseleave', hideLatHover);
       latSvg.addEventListener('touchstart', (e) => {
-        invalidateLatRects();
         if (e.touches[0]) scheduleLatHover(e.touches[0].clientX, e.touches[0].clientY);
       }, { passive: true });
       latSvg.addEventListener('touchmove', (e) => {
         if (e.touches[0]) scheduleLatHover(e.touches[0].clientX, e.touches[0].clientY);
       }, { passive: true });
-      window.addEventListener('scroll', invalidateLatRects, { passive: true, capture: true });
-      window.addEventListener('resize', invalidateLatRects, { passive: true });
     }
   }
 
+  function networkPanel() {
+    return `<section class="mc-code-box net-panel" id="network-traffic" aria-label="全站实时流量">
+      <div class="net-head">
+        <strong>全站实时流量</strong>
+        <label>刷新间隔 <span class="lg-glass lg-select" data-size="sm">
+          <select class="mc-select" aria-label="流量刷新间隔">
+            ${[5, 10, 15, 30, 60].map(n => `<option value="${n}">${n} 秒</option>`).join('')}
+          </select><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m5 6.5 3-3 3 3M5 9.5l3 3 3-3"/></svg>
+        </span></label>
+      </div>
+      <div class="net-stats">${['总速率', '入站速率', '出站速率', '本月上传', '本月下载'].map(label =>
+        `<div><div class="mc-code-label">${label}</div><strong>—</strong></div>`).join('')}
+      </div>
+      <div class="net-chart-info">
+        <div class="net-range" role="group" aria-label="K 线周期">
+          <button type="button" data-period="5" aria-pressed="true">实时 · 5 秒</button>
+          <button type="button" data-period="60" aria-pressed="false">近 1 小时 · 1 分钟</button>
+        </div>
+        <span data-net-clock>等待刷新</span>
+        <span><i class="kline-dot net-rise"></i>上升　<i class="kline-dot net-fall"></i>下降　<i class="kline-dot net-flat"></i>无新上报</span>
+      </div>
+      <div class="kline-stage" tabindex="0" role="group" aria-label="全站总速率，左右方向键查看每根 K 线的开高低收">
+        <svg class="kline-svg" aria-hidden="true"></svg><div class="kline-tooltip" aria-live="polite"></div>
+      </div>
+      <div class="net-foot"><span data-net-status>正在获取流量…</span><span data-net-month></span></div>
+    </section>`;
+  }
+
+  function startNetworkPanel(panel) {
+    const select = panel.querySelector('select');
+    const status = panel.querySelector('[data-net-status]');
+    const stage = panel.querySelector('.kline-stage');
+    const svg = stage.querySelector('svg');
+    const tip = stage.querySelector('.kline-tooltip');
+    const rate = n => {
+      if (n == null) return '—';
+      const unit = Math.min(5, Math.floor(Math.log(Math.max(1, n)) / Math.log(1024)));
+      const value = n / (1024 ** unit);
+      return value.toFixed(unit === 0 ? 0 : value < 10 ? 3 : value < 100 ? 2 : 1) + ' ' + ['B','KB','MB','GB','TB','PB'][unit] + '/s';
+    };
+    const clock = (t, seconds = false) => new Date(t * 1000).toTimeString().slice(0, seconds ? 8 : 5);
+    const stamp = panel.querySelector('[data-net-clock]');
+    let data, timer, pending, active = null, step, left, period = 5, bars = [], start;
+    function setPeriod(seconds) {
+      period = seconds;
+      panel.querySelectorAll('[data-period]').forEach(btn => {
+        btn.setAttribute('aria-pressed', String(Number(btn.dataset.period) === period));
+      });
+      active = null;
+      draw();
+    }
+    panel.querySelectorAll('[data-period]').forEach(btn => {
+      btn.onclick = () => setPeriod(Number(btn.dataset.period));
+    });
+    try {
+      const saved = localStorage.getItem('mc-net-refresh');
+      if (['5', '10', '15', '30', '60'].includes(saved)) select.value = saved;
+    } catch (_) {}
+
+    function highlight(index) {
+      active = index;
+      const band = svg.querySelector('.kline-hover-band');
+      if (!band) return;
+      const bar = index == null ? null : bars.find(b => b.t === start + index * period);
+      band.style.display = bar ? '' : 'none';
+      tip.classList.toggle('visible', !!bar);
+      if (!bar) { tip.textContent = ''; return; }
+      const x = left + index * step;
+      band.setAttribute('x', x);
+      tip.innerHTML = `<strong>${clock(bar.t, period === 5)} · ${bar.n === 0 ? '无新上报' : '总速率'}</strong>` +
+        (bar.n === 0 ? [['沿用速率', bar.c]] : [['开盘', bar.o], ['最高', bar.h], ['最低', bar.l], [index === 59 ? '最新' : '收盘', bar.c]])
+          .map(([k, val]) => `<div class="kline-tip-row"><span class="kline-tip-label">${k}</span><span class="kline-tip-val">${rate(val)}</span></div>`).join('');
+      const w = stage.clientWidth, tw = tip.offsetWidth;
+      tip.style.setProperty('--tip-x', Math.max(0, Math.min(w - tw, x + step + tw + 8 < w ? x + step + 8 : x - tw - 8)) + 'px');
+      tip.style.setProperty('--tip-y', '8px');
+    }
+
+    function draw() {
+      const w = stage.clientWidth;
+      if (!data || !w) return;
+      bars = period === 5 ? data.live_candles : data.candles;
+      start = period === 5 ? data.live_start : data.start;
+      const h = 190, top = 11, bottom = h - 24;
+      svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+      const current = data.total_bytes_per_second;
+      const max = Math.max(1, current ?? 0, ...bars.map(b => b.h));
+      const unit = Math.min(4, Math.floor(Math.log(max) / Math.log(1024)));
+      const scale = 1024 ** unit;
+      const low = period === 5 && bars.length ? Math.min(...bars.map(b => b.l), current ?? max) : 0;
+      const span = Math.max(max - low, max * .04);
+      const base = Math.max(0, low - span * .09);
+      const cap = max + span * .09;
+      const y = n => bottom - (n - base) / (cap - base) * (bottom - top);
+      left = 49;
+      step = (w - left - 5) / 60;
+      const body = Math.max(1.5, step * .64);
+      let html = '';
+      for (let i = 0; i <= 4; i++) {
+        const value = base + (cap - base) * i / 4, yy = y(value);
+        const text = i === 4 ? ['B', 'KB', 'MB', 'GB', 'TB'][unit] + '/s' : +(value / scale).toFixed(cap / scale < 10 ? 2 : 1);
+        html += `<line class="kline-grid-line" x1="${left}" x2="${w}" y1="${yy}" y2="${yy}"/><text class="kline-ruler-text" x="${left - 6}" y="${yy + 4}" text-anchor="end">${text}</text>`;
+      }
+      const ticks = w < 265 ? 1 : w < 380 ? 2 : w < 660 ? 3 : 5;
+      for (let i = 0; i <= ticks; i++) {
+        const idx = Math.round(i * 59 / ticks);
+        html += `<text class="kline-date-text" x="${left + (idx + .5) * step}" y="${h - 4}" text-anchor="${i === ticks ? 'end' : i === 0 ? 'start' : 'middle'}">${clock(start + idx * period, period === 5)}</text>`;
+      }
+      html += `<rect class="kline-hover-band" width="${step}" y="${top}" height="${bottom - top}"/>`;
+      for (const b of bars) {
+        const x = left + ((b.t - start) / period + .5) * step;
+        html += `<g data-time="${Number(b.t)}" class="${b.n === 0 ? 'net-flat' : b.c >= b.o ? 'net-rise' : 'net-fall'}">
+          <line x1="${x}" x2="${x}" y1="${y(b.h)}" y2="${y(b.l)}" stroke="currentColor" stroke-width="1.25"/>
+          <rect x="${x - body / 2}" y="${y(Math.max(b.o,b.c))}" width="${body}" height="${Math.max(1.5, Math.abs(y(b.o) - y(b.c)))}" rx="1" fill="currentColor"/></g>`;
+      }
+      if (current != null) {
+        const yy = y(current), x = left + 59.5 * step;
+        html += `<g class="net-latest"><line x1="${left}" y1="${yy}" x2="${x}" y2="${yy}" stroke="currentColor" stroke-dasharray="3 4" opacity=".55"/>
+          <circle cx="${x}" cy="${yy}" r="5" opacity=".2"/><circle cx="${x}" cy="${yy}" r="2.5"/></g>`;
+      }
+      if (!bars.length) html += `<text x="50%" y="50%" text-anchor="middle" fill="currentColor">等待服务器上报</text>`;
+      svg.innerHTML = html;
+      highlight(active);
+    }
+
+    function point(e) {
+      if (step) highlight(Math.max(0, Math.min(59, Math.floor((e.clientX - stage.getBoundingClientRect().left - left) / step))));
+    }
+    stage.onpointerdown = stage.onpointermove = point;
+    stage.onpointerleave = stage.onblur = () => highlight(null);
+    stage.onkeydown = e => {
+      if (e.key === 'Escape') highlight(null);
+      if (!['ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+      e.preventDefault();
+      highlight(Math.max(0, Math.min(59, (active ?? 60) + (e.key === 'ArrowLeft' ? -1 : 1))));
+    };
+    const observer = new ResizeObserver(draw);
+    observer.observe(stage);
+    async function refresh() {
+      if (pending || document.hidden || !panel.isConnected) return;
+      const controller = new AbortController();
+      pending = controller;
+      const timeout = setTimeout(() => controller.abort(), 9000);
+      try {
+        const res = await api('/api/v1/user/server/network-traffic', { signal: controller.signal, cache: 'no-store' });
+        if (!panel.isConnected) return;
+        if (res.data === null) { panel.hidden = true; stop(); return; }
+        const next = res.data;
+        if (!Array.isArray(next.live_candles)) {
+          panel.querySelector('[data-period="5"]').hidden = true;
+          setPeriod(60);
+        }
+        const values = [rate(next.total_bytes_per_second), rate(next.in_bytes_per_second), rate(next.out_bytes_per_second), formatBytes(next.month_upload), formatBytes(next.month_download)];
+        panel.querySelectorAll('.net-stats strong').forEach((el, i) => { el.textContent = values[i]; });
+        stamp.textContent = `已刷新 ${clock(next.as_of ?? Date.now() / 1000, true)} · ${rate(next.total_bytes_per_second)}`;
+        status.textContent = `${next.reporting}/${next.machines} 台服务器 · 每台约 ${next.report_interval} 秒上报 · ${next.updated_at ? '最近上报 ' + clock(next.updated_at, true) : '暂无数据'}`;
+        panel.querySelector('[data-net-month]').textContent = `总速率 = 入站 + 出站 · ${next.month} 流量按面板统计（北京时间）`;
+        data = next;
+        draw();
+      } catch (_) {
+        stamp.textContent = '刷新失败，正在重试';
+        status.textContent = data?.updated_at ? `更新失败 · 保留 ${clock(data.updated_at, true)} 的数据` : '流量暂不可用，正在重试';
+      } finally { clearTimeout(timeout); pending = null; }
+    }
+    function schedule() {
+      clearInterval(timer);
+      timer = setInterval(refresh, Number(select.value) * 1000);
+      refresh();
+    }
+    function stop() {
+      pending?.abort();
+      observer.disconnect();
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    }
+    select.onchange = () => {
+      try { localStorage.setItem('mc-net-refresh', select.value); } catch (_) {}
+      schedule();
+    };
+    document.addEventListener('visibilitychange', refresh);
+    schedule();
+    return { refresh, stop };
+  }
+
+  let networkPanelController;
   async function renderServerView(silent = false) {
     if (!silent) {
       renderConsoleShell(`<div class="mc-card lg-glass"><div class="mc-card-body" style="text-align:center;">${renderLgSpinner('md', 'margin:0 auto;')}</div></div>`);
@@ -4017,8 +4206,8 @@
     const drawServerView = () => {
       const onlineNodes = state.servers.filter((s) => s.is_online).length;
       const totalOnlineUsers = state.servers.reduce((acc, s) => acc + (Number(state.serverTelemetry[s.id]?.online) || 0), 0);
-      const uptimes = state.servers.map((s) => state.serverTelemetry[s.id]?.uptime_24h).filter((v) => v !== null && v !== undefined);
-      const avgUptime = uptimes.length > 0 ? (uptimes.reduce((a, b) => a + Number(b), 0) / uptimes.length).toFixed(1) : null;
+      const availability = state.serverTelemetryMeta.network_availability;
+      const avgUptime = availability?.pct == null ? null : Number(availability.pct).toFixed(2);
       const avgCt = computeCarrierAvg(state.servers, state.serverTelemetry, 'ct');
       const avgCu = computeCarrierAvg(state.servers, state.serverTelemetry, 'cu');
       const avgCm = computeCarrierAvg(state.servers, state.serverTelemetry, 'cm');
@@ -4061,7 +4250,7 @@
           <div class="mc-code-value ${avgUptime !== null && Number(avgUptime) >= 95 ? 'lat-good' : ''}" style="font-size:21px;">
             ${avgUptime !== null ? avgUptime + '%' : '--'}
           </div>
-          <div class="mc-code-meta" style="margin-top:4px;">每分钟心跳 · 48 时段采样</div>
+          <div class="mc-code-meta" style="margin-top:4px;">三网各占 ⅓ · 丢包不计可用${availability && availability.sampled < availability.nodes ? ` · 已测 ${availability.sampled}/${availability.nodes}` : ''}</div>
         </div>
         <div class="mc-code-box" style="padding:13px 15px;">
           <div class="mc-code-label" style="margin-bottom:4px;">在线节点</div>
@@ -4319,6 +4508,7 @@
               ${renderKpiHtml()}
             </div>
 
+            ${state.servers.length ? networkPanel() : ''}
             <!-- Controls Bar: Region Filter + Carrier Sort + View Switch -->
             <div class="server-controls-bar">
               <div id="server-region-slot">${renderRegionHtml()}</div>
@@ -4347,13 +4537,19 @@
 
             <div id="server-nodes-slot">${renderNodesHtml()}</div>
             <div class="mc-code-meta" style="margin-top:14px;">
-              提示：24 小时健康墙每分钟采样；三网延迟由国内电信/联通/移动探针定时测速生成（供线路选型参考，实际速率以本地网络为准），点击任意节点三网延迟或负载区可查看详细折线图；页面每 30 秒自动刷新。
+              全网可用率按启用的展示节点等权平均。每次测试中，电信、联通、移动各占 1/3，丢包、超时或缺测均不得分，并按所在半小时的心跳在线比例折算。各节点健康条单独显示心跳在线率，每分钟采样。节点状态每 30 秒刷新，流量刷新间隔可单独选择。
             </div>
           </div>
         </div>
       `);
 
-      document.getElementById('btn-refresh-servers')?.addEventListener('click', () => renderServerView(true));
+      networkPanelController?.stop();
+      const panel = document.getElementById('network-traffic');
+      networkPanelController = panel ? startNetworkPanel(panel) : null;
+      document.getElementById('btn-refresh-servers')?.addEventListener('click', () => {
+        networkPanelController?.refresh();
+        renderServerView(true);
+      });
       document.getElementById('btn-refresh-cn-latency')?.addEventListener('click', async (e) => {
         const btn = e.currentTarget;
         setLgButtonLoading(btn, true);
@@ -4426,31 +4622,30 @@
     const devCtx = getActiveDeviceContext();
     const { detected, activeOs, isAuto, preset } = devCtx;
 
-    // TODO: Replace downloads.example.com / pan.example.com with your own client binary mirrors
-    const flclashPlatforms = [
+    const zdClashPlatforms = [
       {
         platform: 'windows',
         name: 'Windows',
         arch: 'amd64 安装包 (.exe)',
-        href: 'https://downloads.example.com/FlClash-0.9.4-windows-amd64-setup.exe'
+        href: 'https://downloads.example.com/zdClash-0.9.8-windows-amd64-setup.exe'
       },
       {
         platform: 'macos',
         name: 'macOS',
         arch: 'Apple Silicon arm64 (.dmg)',
-        href: 'https://downloads.example.com/FlClash-0.9.4-macos-arm64.dmg'
+        href: 'https://downloads.example.com/zdClash-0.9.8-macos-arm64.dmg'
       },
       {
         platform: 'linux',
         name: 'Linux',
         arch: 'amd64 (.AppImage)',
-        href: 'https://downloads.example.com/FlClash-0.9.4-linux-amd64.AppImage'
+        href: 'https://downloads.example.com/zdClash-0.9.8-linux-amd64.AppImage'
       },
       {
         platform: 'android',
         name: 'Android',
         arch: 'arm64 安装包 (.apk)',
-        href: 'https://downloads.example.com/FlClash-0.9.4-android-arm64.apk'
+        href: 'https://downloads.example.com/zdClash-0.9.8-preview-android-arm64.apk'
       }
     ];
 
@@ -4517,14 +4712,14 @@
           <div class="mc-code-box" style="margin-bottom:20px;padding:20px;">
             <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
               <div>
-                <div class="mc-code-label" style="margin-bottom:4px;">Recommended · 全平台推荐客户端 (v0.9.4)</div>
-                <div style="font-size:18px;font-weight:700;color:var(--text-title);">FlClash 多平台客户端直连下载</div>
+                <div class="mc-code-label" style="margin-bottom:4px;">Recommended · 全平台推荐客户端 (v0.9.8)</div>
+                <div style="font-size:18px;font-weight:700;color:var(--text-title);">zdClash 多平台客户端直连下载</div>
                 <div class="text-muted" style="font-size:12.5px;margin-top:2px;">基于 Clash.Meta (Mihomo) 内核，界面统一美观，支持 Clash 一键导入订阅。</div>
               </div>
-              <span class="mc-badge">v0.9.4 · 高速直连</span>
+              <span class="mc-badge">v0.9.8 · 高速直连</span>
             </div>
             <div class="grid-4">
-              ${flclashPlatforms.map((fp) => {
+              ${zdClashPlatforms.map((fp) => {
                 const isRec = fp.platform === curOs;
                 return `
                   <div class="dl-card ${isRec ? 'is-recommended' : ''}" style="padding:14px 15px;">
@@ -5050,20 +5245,16 @@
       const activeDot = document.getElementById('kline-active-dot');
 
       if (svgEl && stageEl && candles.length > 0) {
-        let cachedSvgRect = null;
-        let cachedStageRect = null;
         let lastIdx = -1;
         let tipW = 215;
         let tipH = 165;
         let hoverRaf = 0;
         let pendingX = 0;
         let pendingY = 0;
-        const invalidateRects = () => {
-          cachedSvgRect = null;
-          cachedStageRect = null;
-        };
         const updateHover = (clientX, clientY) => {
-          const rect = cachedSvgRect || (cachedSvgRect = svgEl.getBoundingClientRect());
+          if (!svgEl.isConnected) return;
+          const rect = svgEl.getBoundingClientRect();
+          const stageRect = stageEl.getBoundingClientRect();
           if (!rect.width || !rect.height) return;
           const svgX = ((clientX - rect.left) / rect.width) * W;
           const svgY = ((clientY - rect.top) / rect.height) * H;
@@ -5122,7 +5313,6 @@
             tipEl.classList.add('visible');
           }
 
-          const stageRect = cachedStageRect || (cachedStageRect = stageEl.getBoundingClientRect());
           const relX = clientX - stageRect.left;
           const relY = clientY - stageRect.top;
           const leftPos = (relX + 18 + tipW > stageRect.width - 70) ? Math.max(8, relX - tipW - 16) : (relX + 16);
@@ -5157,18 +5347,14 @@
           if (statusBar) statusBar.innerHTML = renderStatusSummary(candles[candles.length - 1]);
         };
 
-        svgEl.addEventListener('mouseenter', invalidateRects);
         svgEl.addEventListener('mousemove', (e) => scheduleHover(e.clientX, e.clientY));
         svgEl.addEventListener('mouseleave', hideHover);
         svgEl.addEventListener('touchstart', (e) => {
-          invalidateRects();
           if (e.touches[0]) scheduleHover(e.touches[0].clientX, e.touches[0].clientY);
         }, { passive: true });
         svgEl.addEventListener('touchmove', (e) => {
           if (e.touches[0]) scheduleHover(e.touches[0].clientX, e.touches[0].clientY);
         }, { passive: true });
-        window.addEventListener('scroll', invalidateRects, { passive: true, capture: true });
-        window.addEventListener('resize', invalidateRects, { passive: true });
       }
     };
 
@@ -5465,7 +5651,7 @@
         <div class="mc-card-body">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:20px;">
             <div style="display:flex;align-items:center;gap:14px;min-width:0;flex:1 1 200px;">
-              <img src="${esc(u.avatar_url || '')}" alt="" style="width:52px;height:52px;border-radius:50%;border:2px solid var(--code-border);flex-shrink:0;" onerror="this.style.display='none'" />
+              <img src="${esc(u.avatar_url || '')}" alt="" style="width:52px;height:52px;border-radius:50%;border:2px solid var(--code-border);flex-shrink:0;" referrerpolicy="no-referrer" />
               <div style="min-width:0;flex:1;">
                 <span class="mc-badge" style="margin-bottom:6px;">账户安全档案</span>
                 <h1 class="mc-title" style="margin:0;font-size:20px;word-break:break-all;">${esc(u.email)}</h1>
@@ -6921,17 +7107,18 @@
         'Accept': 'text/event-stream',
         'Content-Type': 'application/json'
       };
-      const tk = getAuthToken();
-      if (tk) headers['Authorization'] = tk;
+      headers['X-XB-Client'] = 'LiquidGlass';
+      headers['X-XB-Session'] = sessionMarker || '';
 
       const resp = await fetch('/api/v1/user/ai/chat/stream', {
         method: 'POST',
+        cache: 'no-store', credentials: 'same-origin', redirect: 'error',
         headers,
         body: JSON.stringify({ messages: payloadMessages }),
         signal: ctrl.signal
       });
 
-      if (resp.status === 401 || resp.status === 403) {
+      if (resp.status === 401 && headers['X-XB-Session'] === sessionMarker) {
         let errJson = null;
         try { errJson = await resp.json(); } catch (e) {}
         clearAuthToken();
@@ -7257,6 +7444,8 @@
       clearInterval(state.serverRefreshTimer);
       state.serverRefreshTimer = null;
     }
+    networkPanelController?.stop();
+    networkPanelController = null;
     const { route, param, query } = parseHash();
     state.route = route;
     state.routeParam = param;
@@ -7265,10 +7454,12 @@
     // Handle quick magic-link login (?verify=xxx)
     const verifyToken = query.get('verify');
     if (verifyToken) {
+      history.replaceState(null, '', location.pathname + '#/login');
       try {
         const res = await api(`/api/v1/passport/auth/token2Login?verify=${encodeURIComponent(verifyToken)}`, { auth: false });
-        if (res.data?.auth_data) {
-          setAuthToken(res.data.auth_data);
+        if (res.data?.browser_session) {
+          acceptSession(res.data);
+          state.user = null;
           toast('快捷验证登录成功', 'success');
           navigate('#/' + (query.get('redirect') || 'dashboard'));
           return;
@@ -7279,7 +7470,7 @@
     }
 
     const authRoutes = ['login', 'register', 'forget'];
-    const hasToken = !!getAuthToken();
+    const hasToken = !!sessionMarker;
 
     if (authRoutes.includes(route)) {
       if (hasToken && state.user) {
@@ -7344,9 +7535,13 @@
 
   let bgMapBootScheduled = false;
   function scheduleBgMapBoot() {
-    if (bgMapBootScheduled || document.getElementById('mc-bg-map-js')) return;
+    if (state.route !== 'dashboard' || bgMapBootScheduled || document.getElementById('mc-bg-map-js')) return;
     bgMapBootScheduled = true;
     const loadScript = () => {
+      if (state.route !== 'dashboard') {
+        bgMapBootScheduled = false;
+        return;
+      }
       if (document.getElementById('mc-bg-map-js')) return;
       const s = document.createElement('script');
       s.id = 'mc-bg-map-js';
@@ -7404,6 +7599,7 @@
     const markElementsDirty = () => {
       elementsDirty = true;
       rectsDirty = true;
+      cachedRects.length = 0;
       for (const el of [...litElements]) {
         if (!el.isConnected) litElements.delete(el);
       }
@@ -7620,7 +7816,7 @@
         cy = ty;
         initialized = true;
       }
-      wrap.classList.add('is-active');
+      if (!wrap.classList.contains('is-active')) wrap.classList.add('is-active');
       schedule();
     }, { passive: true });
 
@@ -7640,6 +7836,8 @@
     });
   })();
 
-  window.addEventListener('hashchange', handleRoute);
-  handleRoute();
+  migrateSession().finally(() => {
+    window.addEventListener('hashchange', handleRoute);
+    handleRoute();
+  });
 })();

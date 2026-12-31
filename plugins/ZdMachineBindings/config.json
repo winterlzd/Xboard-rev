@@ -1,0 +1,8 @@
+{
+  "name": "zdClash 服务器绑定",
+  "code": "zd_machine_bindings",
+  "type": "feature",
+  "version": "1.0.0",
+  "description": "为用户可见的节点补充所属服务器 ID、原名及 Brutal、Reality、WebSocket 等协议标签。",
+  "author": "zdClash"
+}

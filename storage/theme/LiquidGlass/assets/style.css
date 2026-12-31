@@ -459,6 +459,14 @@ html, body {
 .mc-card.lg-glass:not(.mc-ai-float) {
   --lg-blur: 4.5px;
 }
+/* The locked document list and sidebar sit over a uniform page colour.
+   Keep colour correction but avoid re-blurring those large surfaces behind
+   the modal. A wallpaper or active cursor light still needs the full filter. */
+html[data-has-wallpaper="false"] body[data-route="knowledge"]:has(> dialog[open])
+  #mc-cursor-fx:not(.is-active) ~ #app .app-body :is(.app-main > .mc-card, .app-sidebar .lg-sidebar-panel) {
+  -webkit-backdrop-filter: var(--lg-finish);
+  backdrop-filter: var(--lg-finish);
+}
 .lg-dialog-card.lg-glass,
 .lg-sheet-panel.lg-glass,
 .mc-ai-float.lg-glass,
@@ -1520,6 +1528,59 @@ html[data-has-wallpaper="true"] .app-sidebar .lg-sidebar-panel.lg-glass {
 }
 
 /* Traffic K-Line (Candlestick) Chart */
+.net-panel {
+  margin-bottom: 18px;
+  padding: 15px 18px;
+  font-variant-numeric: tabular-nums;
+  container-type: inline-size;
+}
+.net-head, .net-chart-info, .net-foot, .net-head label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  color: var(--lg-muted);
+  font-size: 12px;
+}
+.net-head strong { font-size: 16px; color: var(--lg-foreground); }
+.net-head label { gap: 7px; }
+.net-head .lg-select { width: auto; }
+.net-stats {
+  display: grid;
+  grid-template-columns: 1.15fr repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin: 14px 0;
+  padding-bottom: 15px;
+  border-bottom: 1px solid var(--lg-separator);
+}
+.net-stats .mc-code-label { margin: 0 0 4px; font-size: 12px; }
+.net-stats strong {
+  font: 650 clamp(15px, 2.15cqw, 21px)/1.3 var(--font-mono);
+  white-space: nowrap;
+  letter-spacing: -.045em;
+  color: var(--lg-foreground);
+}
+.net-stats > div:first-child strong { color: var(--brand-primary); }
+.net-panel .kline-stage { margin: 10px 0 12px; touch-action: pan-y; }
+.net-panel .kline-svg { height: 190px; }
+.net-panel .kline-tooltip { min-width: min(190px, 100%); }
+.net-panel .net-rise { color: #0ba882; }
+.net-panel .net-fall { color: #ee5863; }
+.net-panel .net-flat { color: var(--lg-muted); }
+.net-range { display: inline-flex; padding: 3px; border-radius: 12px; background: var(--lg-within); }
+.net-range button { cursor: pointer; color: inherit; font: inherit; border: 0; border-radius: 9px; padding: 6px 9px; background: transparent; }
+.net-range button[aria-pressed="true"] { background: var(--lg-surface); color: var(--lg-foreground); box-shadow: 0 1px 3px var(--lg-shadow); }
+.net-latest { color: var(--brand-primary); fill: currentColor; }
+.net-panel [data-net-clock] { color: var(--brand-primary); font-variant-numeric: tabular-nums; }
+.net-panel .kline-dot { background: currentColor; }
+@container (max-width: 655px) {
+  .net-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .net-stats > div:first-child { grid-column: 1 / -1; }
+  .net-stats > div:first-child strong { font-size: 23px; }
+  .net-stats strong { font-size: clamp(13px, 4.6cqw, 17px); }
+  .net-foot, .net-chart-info { font-size: 11px; }
+}
 .kline-header {
   display: flex;
   justify-content: space-between;
@@ -1799,6 +1860,20 @@ html[data-has-wallpaper="true"] .app-sidebar .lg-sidebar-panel.lg-glass {
 .bento-span-6 { grid-column: span 6; }
 .bento-span-5 { grid-column: span 5; }
 .bento-span-4 { grid-column: span 4; }
+
+/* These lower cards pass over a solid background once the map fades out.
+   During a scroll keep the frost, tint and rim, skipping only displacement
+   of the solid colour. Leave live map and wallpaper refraction untouched. */
+html:not([data-has-wallpaper="true"]) body[data-route="dashboard"][data-map-scrolling]
+  .bento-grid > .bento-card[data-nav] {
+  --lg-filter: var(--lg-finish) !important;
+}
+@media (max-width: 700px) {
+  html:not([data-has-wallpaper="true"]) body[data-route="dashboard"][data-map-scrolling]
+    .bento-grid > .bento-card:has(> #bento-traffic-card) {
+    --lg-filter: var(--lg-finish) !important;
+  }
+}
 
 .bento-card {
   position: relative;

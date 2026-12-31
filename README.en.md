@@ -2,9 +2,9 @@
 
 [简体中文](./README.md) | **English** | [日本語](./README.ja.md) | [Русский](./README.ru.md) | [العربية](./README.ar.md)
 
-A customized [cedar2025/Xboard](https://github.com/cedar2025/Xboard) (`compose` deployment) distribution featuring 9 custom plugins (`plugins/`), the `LiquidGlass` & `MailCraft` user panel themes (`storage/theme/`), Docker Compose hardening/performance adjustments, and Nginx reverse-proxy & security templates (`deploy/nginx/`).
+A customized [cedar2025/Xboard](https://github.com/cedar2025/Xboard) (`compose` deployment) distribution featuring 11 custom plugins (`plugins/`), the `LiquidGlass` & `MailCraft` user panel themes (`storage/theme/`), Docker Compose hardening/performance adjustments, and Nginx reverse-proxy & security templates (`deploy/nginx/`).
 
-> **Note:** This repository contains only the customization layer, compose templates, `.env.example`, and deployment configs — core Xboard runtime files are provided by the upstream `ghcr.io/cedar2025/xboard:latest` container image.
+> Before switching to LiquidGlass, configure HTTPS, install and enable `NodeTelemetry`, then restart Xboard. The theme uses HttpOnly sessions issued by this plugin.
 
 ---
 
@@ -47,7 +47,7 @@ curl -fsSL https://raw.githubusercontent.com/winterlzd/Xboard-rev/main/deploy/in
 
 ### 2. Custom Plugins (`plugins/`)
 
-All 9 plugins are unencrypted PHP + vanilla JS extensions auto-loaded via `./plugins:/www/plugins`:
+All 11 plugins are unencrypted PHP + vanilla JS extensions auto-loaded via `./plugins:/www/plugins`:
 
 | Plugin | Code | Type | Summary |
 | :--- | :--- | :--- | :--- |
@@ -55,6 +55,8 @@ All 9 plugins are unencrypted PHP + vanilla JS extensions auto-loaded via `./plu
 | **InviteManager** | `invite_manager` | `feature` | Admin UI (`assets/admin-invite-manager.js`) & APIs for generating, toggling, copying, and cleaning up invite codes/links (`mc_invite_meta`). |
 | **LandingProxy** | `landing_proxy` | `feature` | Admin UI (`assets/admin-landing-proxy.js`) & APIs to manage external SOCKS5/HTTP landing proxies (`mc_landing_proxies`) with group permissions and chain-proxy injection. |
 | **NodeTelemetry** | `node_telemetry` | `feature` | Node online/CPU/RAM/latency telemetry & 3-carrier latency probing (`mc_stat_user_archive`, `mc_node_health_slots`, `mc_node_latency_log`), GeoIP/map endpoints, and WebAuthn/Passkey login & management (`mc_user_passkeys`). |
+| **ZdMachineBindings** | `zd_machine_bindings` | `feature` | Adds machine IDs, names and protocol tags to visible nodes. Check names for sensitive information before enabling. |
+| **Tsubasa** | `tsubasa` | `feature` | Manage UDP tunnels and TUN gateways at `/api/v1/tsubasa/console`. User-group subscriptions require the [native build](./deploy/tsubasa/README.md). |
 | **ResetCard** | `reset_card` | `feature` | Traffic reset cards for users and admin grant/revoke management (`assets/admin-reset-card.js`, `mc_reset_cards`, `mc_reset_card_grants`, `mc_user_reset_anchors`). |
 | **RuleStudio** | `rule_studio` | `feature` | Cloud routing rule composer for Clash Meta / Sing-Box, visual chained-proxy builder (`mc_chain_virtual_users`), sub-tokens (`mc_sub_tokens`), and monthly cyber reports (`mc_cyber_reports`, `mc_user_region_traffic`, `mc_user_rule_studio`). |
 | **UserWallpaper** | `user_wallpaper` | `feature` | Allows users to set a per-account custom wallpaper URL in their profile (`mc_user_wallpaper` table; stores only the external URL, never image files). |
@@ -89,6 +91,6 @@ This repository has been sanitized for public distribution (no secrets, real IPs
 4. **DodoPayments Webhook Secret**:
    - Configure your Dodo API Key and Standard Webhooks signing secret (`whsec_...`) in Xboard Admin → Payment Settings, and point your Dodo webhook endpoint to `https://<your-domain>/api/v1/guest/payment/notify/DodoPayments/<uuid>`. See [plugins/DodoPayments/README.md](./plugins/DodoPayments/README.md).
 5. **WebAuthn RP ID / Origin & CORS (`NodeTelemetry`)**:
-   - Set **Admin → System Settings → Site URL (`app_url`)** to your public `https://<your-domain>` URL. `NodeTelemetry` derives both `cors.allowed_origins` and the WebAuthn Relying Party ID (`WebAuthnService::resolveRpId`) from `app_url` (falling back to the request host, or `example.com` if neither is valid).
+   - Set `app_url` to your HTTPS panel URL on port 443. Add other trusted hostnames in `XB_PANEL_HOSTS` (comma-separated, no schemes or ports) and configure Nginx for each. Passkeys and browser sessions require a trusted hostname.
 6. **Theme Client Download Links (`LiquidGlass` / `MailCraft`)**:
    - Update placeholder download/mirror URLs (`https://downloads.example.com/...`, `https://pan.example.com/...`) in `storage/theme/LiquidGlass/assets/app.js` and `storage/theme/MailCraft/assets/app.js` if you host your own client binaries.

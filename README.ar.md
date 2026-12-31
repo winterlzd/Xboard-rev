@@ -2,9 +2,9 @@
 
 [简体中文](./README.md) | [English](./README.en.md) | [日本語](./README.ja.md) | [Русский](./README.ru.md) | **العربية**
 
-توزيعة مخصّصة مبنية على [cedar2025/Xboard](https://github.com/cedar2025/Xboard) (نشر `compose`)، تضم 9 إضافات مخصّصة (`plugins/`)، وقوالب لوحة المستخدم `LiquidGlass` و`MailCraft` (`storage/theme/`)، وتعديلات الأمان والأداء في Docker Compose، وقوالب الوكيل العكسي والحماية لخادم Nginx (`deploy/nginx/`).
+توزيعة مخصّصة مبنية على [cedar2025/Xboard](https://github.com/cedar2025/Xboard) (نشر `compose`)، تضم 11 إضافة مخصّصة (`plugins/`)، وقوالب لوحة المستخدم `LiquidGlass` و`MailCraft` (`storage/theme/`)، وتعديلات الأمان والأداء في Docker Compose، وقوالب الوكيل العكسي والحماية لخادم Nginx (`deploy/nginx/`).
 
-> **ملاحظة:** يحتوي هذا المستودع على طبقة التخصيص وقوالب Compose وملف `.env.example` وإعدادات النشر فقط؛ أمّا ملفات تشغيل Xboard الأساسية فتُجلب من صورة الحاوية الرسمية `ghcr.io/cedar2025/xboard:latest`.
+> قبل التبديل إلى LiquidGlass، اضبط HTTPS وثبّت `NodeTelemetry` وفعّله ثم أعد تشغيل Xboard. يعتمد القالب على جلسات HttpOnly التي تنشئها هذه الإضافة.
 
 ---
 
@@ -47,7 +47,7 @@ curl -fsSL https://raw.githubusercontent.com/winterlzd/Xboard-rev/main/deploy/in
 
 ### 2. الإضافات المخصّصة (`plugins/`)
 
-جميع الإضافات التسع مكتوبة بلغة PHP غير مشفّرة وJS قياسي، وتُحمَّل تلقائيًا عبر `./plugins:/www/plugins`:
+جميع الإضافات الإحدى عشرة مكتوبة بلغة PHP غير مشفّرة وJS قياسي، وتُحمَّل تلقائيًا عبر `./plugins:/www/plugins`:
 
 | الإضافة | المعرّف | النوع | الملخّص |
 | :--- | :--- | :--- | :--- |
@@ -55,6 +55,8 @@ curl -fsSL https://raw.githubusercontent.com/winterlzd/Xboard-rev/main/deploy/in
 | **InviteManager** | `invite_manager` | `feature` | واجهة إدارة (`assets/admin-invite-manager.js`) وواجهات API لإنشاء رموز وروابط الدعوة وتبديل حالتها ونسخها وتنظيفها (`mc_invite_meta`). |
 | **LandingProxy** | `landing_proxy` | `feature` | واجهة إدارة (`assets/admin-landing-proxy.js`) وواجهات API لإدارة بروكسيات الهبوط الخارجية SOCKS5/HTTP (`mc_landing_proxies`) مع صلاحيات المجموعات وحقن البروكسي المتسلسل. |
 | **NodeTelemetry** | `node_telemetry` | `feature` | قياس حالة العقدة والمعالج والذاكرة وزمن الاستجابة لثلاث شبكات (`mc_stat_user_archive`، `mc_node_health_slots`، `mc_node_latency_log`)، ونقاط نهاية GeoIP/الخريطة، وتسجيل الدخول وإدارته عبر WebAuthn/Passkey (`mc_user_passkeys`). |
+| **ZdMachineBindings** | `zd_machine_bindings` | `feature` | تضيف معرّفات الأجهزة وأسماءها ووسوم البروتوكولات إلى العقد الظاهرة للمستخدم. تحقّق من الأسماء قبل التفعيل. |
+| **Tsubasa** | `tsubasa` | `feature` | إدارة أنفاق UDP وبوابات TUN عبر `/api/v1/tsubasa/console`. تتطلب اشتراكات مجموعات المستخدمين [بناءً خاصًا](./deploy/tsubasa/README.md). |
 | **ResetCard** | `reset_card` | `feature` | بطاقات إعادة تعيين حصة البيانات للمستخدمين وإدارة المنح/الإلغاء للمشرف (`assets/admin-reset-card.js`، `mc_reset_cards`، `mc_reset_card_grants`، `mc_user_reset_anchors`). |
 | **RuleStudio** | `rule_studio` | `feature` | منشئ قواعد التوجيه السحابية لـ Clash Meta / Sing-Box، وباني البروكسي المتسلسل المرئي (`mc_chain_virtual_users`)، ورموز الاشتراكات الفرعية (`mc_sub_tokens`)، والتقارير الشهرية (`mc_cyber_reports`، `mc_user_region_traffic`، `mc_user_rule_studio`). |
 | **UserWallpaper** | `user_wallpaper` | `feature` | يتيح للمستخدم تعيين رابط خلفية خارجي مخصّص لحسابه من الملف الشخصي (جدول `mc_user_wallpaper`؛ يحفظ الرابط فقط دون تخزين الصور على الخادم). |
@@ -89,6 +91,6 @@ curl -fsSL https://raw.githubusercontent.com/winterlzd/Xboard-rev/main/deploy/in
 4. **سر Webhook لـ DodoPayments**:
    - أضف مفتاح Dodo API وسر توقيع Standard Webhooks (`whsec_...`) في إعدادات الدفع بلوحة Xboard، ووجّه عنوان Webhook في Dodo إلى `https://<your-domain>/api/v1/guest/payment/notify/DodoPayments/<uuid>`. راجع [plugins/DodoPayments/README.md](./plugins/DodoPayments/README.md).
 5. **WebAuthn RP ID / Origin وCORS (`NodeTelemetry`)**:
-   - اضبط **لوحة الإدارة ← إعدادات النظام ← رابط الموقع (`app_url`)** على `https://<your-domain>`. تستخرج `NodeTelemetry` كلاً من `cors.allowed_origins` و`WebAuthn RP ID` (`WebAuthnService::resolveRpId`) تلقائيًا من `app_url` (مع الرجوع إلى Host الطلب أو `example.com` عند عدم صلاحيتهما).
+   - اضبط `app_url` على عنوان اللوحة باستخدام HTTPS على المنفذ 443. أضف أسماء المضيفين الموثوقين الأخرى إلى `XB_PANEL_HOSTS` مفصولة بفواصل واضبط Nginx لكل منها. تعمل جلسات المتصفح ومفاتيح المرور على النطاقات الموثوقة فقط.
 6. **روابط تنزيل التطبيقات في القوالب (`LiquidGlass` / `MailCraft`)**:
    - إذا كنت تستضيف ملفات العملاء الخاصة بك، فحدّث الروابط الوهمية (`https://downloads.example.com/...` و`https://pan.example.com/...`) داخل `storage/theme/LiquidGlass/assets/app.js` و`storage/theme/MailCraft/assets/app.js`.

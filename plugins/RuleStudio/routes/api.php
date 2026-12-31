@@ -202,7 +202,9 @@ Route::middleware('throttle:30,1')->get('/api/v1/client/sub-token/{token}', func
     $allowedRegions = $resolved['allowed_regions'];
 
     $subUser = SubTokenService::buildVirtualUser($parent, $tok);
-    $servers = ServerService::getAvailableServers($parent);
+    $peerUser = clone $subUser;
+    $peerUser->id = (int) $tok->virtual_uid;
+    $servers = ServerService::getAvailableServers($peerUser);
 
     if (!empty($allowedRegions)) {
         $servers = array_values(array_filter(

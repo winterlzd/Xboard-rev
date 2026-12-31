@@ -17,8 +17,22 @@ class SubTokenService
     public const VIRTUAL_UID_BASE = 1000000000;
     public const MAX_TOKENS_PER_USER = 20;
 
+    // Resolve on each request: Octane workers serve several panel domains.
+    public static function usePanelOrigin(string $url): string
+    {
+        $host = \Plugin\PanelHosts::current(request());
+        if ($host === null) {
+            return $url;
+        }
+        return preg_replace('~^https?://[^/?#]+~i', 'https://' . $host, $url, 1) ?? $url;
+    }
+
     public static function getBaseSubscribeOrigin(): string
     {
+        $host = \Plugin\PanelHosts::current(request());
+        if ($host !== null) {
+            return 'https://' . $host;
+        }
         $urlString = (string) admin_setting('subscribe_url', '');
         $list = $urlString !== '' ? array_values(array_filter(array_map('trim', explode(',', $urlString)))) : [];
         if (!empty($list)) {
